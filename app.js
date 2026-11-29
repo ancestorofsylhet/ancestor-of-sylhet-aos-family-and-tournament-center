@@ -2991,23 +2991,35 @@ function posterDrawImage(ctx,img,x,y,size,label){
  ctx.restore();ctx.strokeStyle="#e8c76d";ctx.lineWidth=7;ctx.beginPath();ctx.arc(x+size/2,y+size/2,size/2+2,0,Math.PI*2);ctx.stroke();
 }
 async function buildAOSMatchPoster(e){
- const imgs=await Promise.all([posterLoadImage(AOS_POSTER_LOGO_URL),posterLoadImage(e.homeImage),posterLoadImage(e.awayImage)]),logo=imgs[0],home=imgs[1],away=imgs[2];
+ const [logo,home,away]=await Promise.all([posterLoadImage(AOS_POSTER_LOGO_URL),posterLoadImage(e.homeImage),posterLoadImage(e.awayImage)]);
  const c=document.createElement("canvas");c.width=1080;c.height=1350;const x=c.getContext("2d");
- const bg=x.createLinearGradient(0,0,1080,1350);bg.addColorStop(0,"#071b18");bg.addColorStop(.52,"#123d2e");bg.addColorStop(1,"#081b1b");x.fillStyle=bg;x.fillRect(0,0,1080,1350);
- const glow=x.createRadialGradient(540,570,40,540,570,650);glow.addColorStop(0,"#d6b65a22");glow.addColorStop(1,"#d6b65a00");x.fillStyle=glow;x.fillRect(0,0,1080,1350);
- x.strokeStyle="#d9b85e";x.lineWidth=5;x.strokeRect(28,28,1024,1294);x.strokeStyle="#ffffff26";x.lineWidth=2;x.strokeRect(45,45,990,1260);
- x.fillStyle="#d9bd72";x.font="bold 23px Arial";x.textAlign="center";x.fillText("ANCESTOR OF SYLHET",540,100);
- if(logo){const max=108,w=logo.width/Math.max(logo.width,logo.height)*max,h=logo.height/Math.max(logo.width,logo.height)*max;x.drawImage(logo,540-w/2,122-h/2,w,h);}
- x.fillStyle="#fff";x.font="900 72px Arial";x.fillText("MATCH DAY",540,255);
- x.fillStyle="#e8cf84";x.font="bold 26px Arial";x.fillText(String(e.tournament||"AOS TOURNAMENT").toUpperCase().slice(0,48),540,310);
- x.fillStyle="#ffffff18";x.fillRect(85,355,910,2);x.fillStyle="#d8c17d";x.font="bold 25px Arial";x.fillText(e.kind==="solo"?"PLAYER SHOWDOWN":"OFFICIAL FIXTURE",540,410);
- posterDrawImage(x,home,170,470,280,e.homeName);posterDrawImage(x,away,630,470,280,e.awayName);
- x.fillStyle="#f4d77c";x.font="900 92px Arial";x.fillText("VS",540,630);
- x.fillStyle="#fff";x.font="bold 34px Arial";x.fillText(posterFitText(x,e.homeName,420,"bold 34px Arial"),310,810);x.fillText(posterFitText(x,e.awayName,420,"bold 34px Arial"),770,810);
- if(e.homeScore!==null&&e.homeScore!==undefined&&e.awayScore!==null&&e.awayScore!==undefined){x.fillStyle="#f3d779";x.font="bold 48px Arial";x.fillText(e.homeScore+"  :  "+e.awayScore,540,895);}else{x.fillStyle="#d6e7dc";x.font="bold 26px Arial";x.fillText("THE NEXT BATTLE BEGINS",540,895);}
- x.fillStyle="#ffffff18";x.fillRect(145,950,790,2);x.fillStyle="#e8d18a";x.font="bold 27px Arial";x.fillText(String(e.stage||"MATCH").toUpperCase()+"  •  ROUND "+(e.round||"—"),540,1030);
- x.fillStyle="#fff";x.font="bold 22px Arial";x.fillText(String(e.status||"SCHEDULED").replace(/_/g," ").toUpperCase(),540,1085);
- x.fillStyle="#d6e7dc";x.font="bold 22px Arial";x.fillText("PLAY TOGETHER  •  GROW TOGETHER",540,1200);x.fillStyle="#e8cd79";x.font="bold 18px Arial";x.fillText("AOS OFFICIAL MATCH POSTER",540,1260);
+ const bg=x.createLinearGradient(0,0,0,1350);bg.addColorStop(0,"#080504");bg.addColorStop(.3,"#741e08");bg.addColorStop(.58,"#d3420b");bg.addColorStop(1,"#080403");x.fillStyle=bg;x.fillRect(0,0,1080,1350);
+ const glow=x.createRadialGradient(540,570,20,540,570,680);glow.addColorStop(0,"#ffb13b99");glow.addColorStop(1,"#f34b0b00");x.fillStyle=glow;x.fillRect(0,0,1080,1350);
+ // Stadium roof beams and floodlights.
+ x.strokeStyle="#fa4b16";x.lineWidth=11;for(let i=0;i<5;i++){x.beginPath();x.moveTo(-80+i*25,0);x.lineTo(250+i*20,180);x.lineTo(830-i*20,180);x.lineTo(1160-i*25,0);x.stroke();}
+ function lights(px,py,flip){x.save();x.translate(px,py);x.rotate(flip?-.3:.3);x.shadowColor="#ff9b45";x.shadowBlur=35;x.fillStyle="#fff0cf";x.fillRect(-72,-38,144,76);x.shadowBlur=0;for(let r=0;r<4;r++)for(let q=0;q<7;q++){x.fillStyle="#fff";x.beginPath();x.arc(-55+q*18,-25+r*16,4,0,7);x.fill();}x.restore();}
+ lights(105,260,false);lights(975,260,true);
+ x.globalAlpha=.18;for(let i=0;i<10;i++){x.fillStyle=i%2?"#ffe0a0":"#ff8c35";x.beginPath();x.moveTo(105,260);x.lineTo(220+i*55,790);x.lineTo(270+i*55,790);x.fill();x.beginPath();x.moveTo(975,260);x.lineTo(810-i*48,790);x.lineTo(860-i*48,790);x.fill();}x.globalAlpha=1;
+ x.fillStyle="#130704";x.fillRect(0,760,1080,590);for(let i=0;i<130;i++){x.fillStyle=i%3?"#080504":"#351006";x.beginPath();x.arc((i*83)%1080,770+(i*47)%180,4+i%5,0,7);x.fill();}
+ const shade=x.createLinearGradient(0,850,0,1350);shade.addColorStop(0,"#05030200");shade.addColorStop(1,"#050302f5");x.fillStyle=shade;x.fillRect(0,820,1080,530);
+ // Lightning effect behind the VS.
+ x.save();x.strokeStyle="#ffe08a";x.lineWidth=5;x.shadowColor="#ffd36c";x.shadowBlur=25;for(const d of [-1,1]){x.beginPath();x.moveTo(540,390);x.lineTo(540+d*60,455);x.lineTo(540+d*25,505);x.lineTo(540+d*125,570);x.lineTo(540+d*90,620);x.stroke();}x.restore();
+ for(let i=0;i<55;i++){const a=i*2.4,r=25+(i%12)*13;x.fillStyle=i%2?"#ffb13b":"#fff0a6";x.globalAlpha=.3+(i%4)*.15;x.beginPath();x.arc(540+Math.cos(a)*r,530+Math.sin(a)*r,2+i%3,0,7);x.fill();}x.globalAlpha=1;
+ x.strokeStyle="#ff8a36";x.lineWidth=5;x.strokeRect(26,26,1028,1298);x.strokeStyle="#ffffff40";x.lineWidth=2;x.strokeRect(43,43,994,1264);
+ // Dedicated header spacing prevents the club name being hidden by the logo.
+ if(logo){const z=100/Math.max(logo.width,logo.height),w=logo.width*z,h=logo.height*z;x.save();x.shadowColor="#fff";x.shadowBlur=16;x.drawImage(logo,540-w/2,58,w,h);x.restore();}
+ x.textAlign="center";x.fillStyle="#fff";x.font="900 31px Arial";x.shadowColor="#000";x.shadowBlur=8;x.fillText("ANCESTOR OF SYLHET",540,190);x.shadowBlur=0;
+ x.fillStyle="#ffca76";x.font="bold 18px Arial";x.fillText("OFFICIAL TOURNAMENT CENTER",540,222);
+ x.fillStyle="#fff";x.font="900 76px Arial";x.shadowColor="#f85a16";x.shadowBlur=20;x.fillText("MATCH DAY",540,325);x.shadowBlur=0;
+ x.fillStyle="#ffe0a0";x.font="bold 27px Arial";x.fillText(posterFitText(x,String(e.tournament||"AOS TOURNAMENT").toUpperCase(),850,"bold 27px Arial"),540,375);
+ posterDrawImage(x,home,115,445,300,e.homeName);posterDrawImage(x,away,665,445,300,e.awayName);
+ x.fillStyle="#100704dd";x.beginPath();x.roundRect(440,525,200,112,26);x.fill();x.fillStyle="#ffe08a";x.font="900 88px Arial";x.fillText("VS",540,610);
+ x.fillStyle="#fff";x.font="900 34px Arial";x.shadowColor="#000";x.shadowBlur=10;x.fillText(posterFitText(x,e.homeName,440,"900 34px Arial"),265,805);x.fillText(posterFitText(x,e.awayName,440,"900 34px Arial"),815,805);x.shadowBlur=0;
+ if(e.homeScore!==null&&e.homeScore!==undefined&&e.awayScore!==null&&e.awayScore!==undefined){x.fillStyle="#ffe08a";x.font="900 54px Arial";x.fillText(e.homeScore+" - "+e.awayScore,540,895);}else{x.fillStyle="#ffe0a0";x.font="bold 28px Arial";x.fillText(e.kind==="solo"?"PLAYER SHOWDOWN":"OFFICIAL FIXTURE",540,895);}
+ x.strokeStyle="#ffb35b99";x.lineWidth=2;x.beginPath();x.moveTo(150,960);x.lineTo(930,960);x.stroke();
+ x.fillStyle="#fff";x.font="bold 30px Arial";x.fillText(String(e.stage||"MATCH").toUpperCase()+"  •  ROUND "+(e.round||"—"),540,1030);
+ x.fillStyle="#ffd18b";x.font="bold 23px Arial";x.fillText(String(e.status||"SCHEDULED").replace(/_/g," ").toUpperCase(),540,1080);
+ x.fillStyle="#fff";x.font="bold 23px Arial";x.fillText("PLAY TOGETHER  •  GROW TOGETHER",540,1190);x.fillStyle="#ffbd69";x.font="bold 18px Arial";x.fillText("AOS OFFICIAL MATCH POSTER",540,1250);
  return c;
 }
 async function downloadAOSMatchPoster(id,kind){
