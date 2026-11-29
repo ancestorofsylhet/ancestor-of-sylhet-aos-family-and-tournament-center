@@ -3,7 +3,7 @@
 const cfg=window.AOS_CONFIG||{};
 const ready=!!(cfg.SUPABASE_URL&&cfg.SUPABASE_ANON_KEY&&!cfg.SUPABASE_URL.includes("YOUR_")&&!cfg.SUPABASE_ANON_KEY.includes("YOUR_"));
 const db=ready?window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY):null;
-let session=null,me=null,role="player",tournaments=[],teams=[],players=[],matches=[],standings=[],auctionPlayers=[],auctionBids=[],champions=[],auctionTeams=[];
+let session=null,me=null,role="player",tournaments=[],teams=[],players=[],matches=[],standings=[],auctionPlayers=[],auctionBids=[],champions=[],auctionTeams=[],matchPosterSoloFixtures=[];
 let myParticipation=[];
 let myTournamentRegs=[];
 let currentTournamentCard=null;
@@ -141,15 +141,16 @@ async function doAuth(mode){if(!db)return msg("আগে config.js-এ Supabase 
 async function logout(){await leaveAuctionVoice();await db.auth.signOut();session=null;me=null;role="player";await loadAll()}
 async function init(){if(!ready){msg("Supabase এখনো সংযুক্ত নয়। ZIP-এর SETUP_GUIDE.md অনুসরণ করে config.js তৈরি করুন।");return}const {data}=await db.auth.getSession();session=data.session;db.auth.onAuthStateChange((_e,s)=>{session=s;setTimeout(loadAll,0)});await loadAll();setupAuctionRealtime()}
 async function loadAll(){if(!db)return;loadSiteLogo();const {data:{user}}=await db.auth.getUser();me=user;if(user){let p=await db.from("profiles").select("*").eq("id",user.id).maybeSingle();role=p.data?.role||"player"}else role="player";$("userLabel").textContent=user?(user.email+" · "+role):"Guest";$("authBtn").textContent=user?"Logout":"Login";$("authBtn").onclick=user?logout:openAuth;
-const [t,p,tm,m,st,a,b,ch]=await Promise.all([
+const [t,p,tm,m,st,a,b,ch,soloFixtures]=await Promise.all([
   db.from("tournaments").select("*").order("created_at",{ascending:false}),
   db.from("profiles").select("id,display_name,efootball_id,device,club_name,role,avatar_url,is_active").eq("is_active",true),
   db.from("teams").select("*"),
-  db.from("matches").select("*,home:teams!matches_home_team_id_fkey(name),away:teams!matches_away_team_id_fkey(name)").order("round_no"),
+  db.from("matches").select("*,home:teams!matches_home_team_id_fkey(name,logo_url),away:teams!matches_away_team_id_fkey(name,logo_url)").order("round_no"),
   db.from("standings").select("*,team:teams(name)").order("points",{ascending:false}),
   db.from("auction_players").select("*,profile:profiles(display_name,efootball_id,device,avatar_url,is_active),team:teams(id,name)").order("created_at",{ascending:false}),
   db.from("auction_bids").select("*,team:teams(name)").order("created_at",{ascending:false}),
-  db.from("champions").select("*").order("created_at",{ascending:false})
+  db.from("champions").select("*").order("created_at",{ascending:false}),
+  db.from("auction_player_fixtures").select("*").order("round_no",{ascending:true}).order("created_at",{ascending:true})
 ]);
 
 tournaments=t.data||[];
@@ -159,7 +160,7 @@ matches=m.data||[];
 standings=st.data||[];
 auctionPlayers=(a.data||[]).filter(x=>x.profile?.is_active!==false);
 auctionBids=b.data||[];
-champions=ch.data||[];// Current player's tournament participation // Team Members Load
+champions=ch.data||[];matchPosterSoloFixtures=soloFixtures.error?[]:(soloFixtures.data||[]);// Current player's tournament participation // Team Members Load
 const {data:memberData,error:memberError}=await db
   .from("team_members")
   .select(`
@@ -2761,6 +2762,7 @@ function render() {
   loadCommunityFeed();
   renderTournamentCardMaker();
   renderAOSTournamentHub();
+  renderMatchPosterCenter();
   renderPublicPlayers();
   renderTeamDirectory();
   ensurePlayerApprovalPanel();
@@ -2955,3 +2957,67 @@ window.toggleAuctionVoiceSpeaker=toggleAuctionVoiceSpeaker;
 window.adminMuteAuctionVoiceUser=adminMuteAuctionVoiceUser;
 
 init();
+
+// AOS MATCH POSTER CENTER
+const AOS_POSTER_LOGO_URL="https://bzjecjlevbcrjgwkbadi.supabase.co/storage/v1/object/public/site-assets/branding/aos-logo";
+function matchPosterEntries(){
+ const teamEntries=matches.map(m=>{
+  const t=tournaments.find(x=>String(x.id)===String(m.tournament_id))||{};
+  const h=teams.find(x=>String(x.id)===String(m.home_team_id))||m.home||{},a=teams.find(x=>String(x.id)===String(m.away_team_id))||m.away||{};
+  return {id:m.id,kind:"team",homeName:h.name||m.home?.name||"Home Team",awayName:a.name||m.away?.name||"Away Team",homeImage:h.logo_url||m.home?.logo_url||"",awayImage:a.logo_url||m.away?.logo_url||"",tournament:t.name||"AOS Tournament",round:m.round_no,stage:m.stage||"League",status:m.status||"scheduled",homeScore:m.home_score,awayScore:m.away_score,createdAt:m.created_at};
+ });
+ const soloEntries=matchPosterSoloFixtures.map(f=>{
+  const t=tournaments.find(x=>String(x.id)===String(f.tournament_id))||{},h=players.find(x=>String(x.id)===String(f.home_player_id))||{},a=players.find(x=>String(x.id)===String(f.away_player_id))||{};
+  return {id:f.id,kind:"solo",homeName:h.display_name||"Player 1",awayName:a.display_name||"Player 2",homeImage:h.avatar_url||"",awayImage:a.avatar_url||"",tournament:t.name||"AOS Solo Tournament",round:f.round_no,stage:"Solo Match",status:f.status||"scheduled",homeScore:f.home_score,awayScore:f.away_score,createdAt:f.created_at};
+ });
+ return teamEntries.concat(soloEntries).sort((a,b)=>(Number(a.round||0)-Number(b.round||0))||new Date(a.createdAt||0)-new Date(b.createdAt||0));
+}
+function renderMatchPosterCenter(){
+ const root=$("matchPosterList");if(!root)return;
+ const rows=matchPosterEntries().filter(x=>{const f=$("matchPosterFilter")?.value||"all";return f==="all"||(f==="solo"?x.kind==="solo":x.kind==="team");});
+ if(!rows.length){root.innerHTML='<div class="empty">এখনো কোনো Fixture পাওয়া যায়নি। Tournament Fixture তৈরি হলে এখানে VS Poster বানাতে পারবেন।</div>';return;}
+ root.innerHTML=rows.map(x=>{
+  const solo=x.kind==="solo",score=x.homeScore!==null&&x.homeScore!==undefined&&x.awayScore!==null&&x.awayScore!==undefined?'<span class="poster-score">'+x.homeScore+' : '+x.awayScore+'</span>':"";
+  const h=x.homeImage?'<img src="'+esc(x.homeImage)+'" alt="">':'<span>👤</span>',a=x.awayImage?'<img src="'+esc(x.awayImage)+'" alt="">':'<span>👤</span>';
+  return '<article class="match-poster-entry"><div class="match-poster-entry-head"><span class="pill '+(solo?"gold":"")+'">'+(solo?"SOLO MATCH":"TEAM MATCH")+'</span><span class="muted">'+esc(String(x.status||"scheduled").replace(/_/g," ").toUpperCase())+'</span></div><div class="match-poster-entry-tournament">'+esc(x.tournament)+'</div><div class="match-poster-entry-vs"><div class="match-poster-mini">'+h+'<b>'+esc(x.homeName)+'</b></div><strong>VS</strong><div class="match-poster-mini">'+a+'<b>'+esc(x.awayName)+'</b></div></div><div class="match-poster-entry-foot"><span>'+esc(x.stage||"Match")+' · Round '+esc(String(x.round||"—"))+'</span>'+score+'</div><div class="match-poster-entry-actions"><button class="btn green" onclick="downloadAOSMatchPoster(\''+x.id+'\',\''+x.kind+'\')">⬇ Download PNG</button><button class="btn light" onclick="shareAOSMatchPoster(\''+x.id+'\',\''+x.kind+'\')">↗ Share Poster</button></div></article>';
+ }).join("");
+}
+function posterLoadImage(url){return new Promise(resolve=>{if(!url)return resolve(null);const i=new Image();i.crossOrigin="anonymous";i.onload=()=>resolve(i);i.onerror=()=>resolve(null);i.src=url;});}
+function posterFitText(ctx,text,width,font){ctx.font=font;let s=String(text||"");while(s.length>3&&ctx.measureText(s).width>width)s=s.slice(0,-2)+"…";return s;}
+function posterDrawImage(ctx,img,x,y,size,label){
+ ctx.save();ctx.beginPath();ctx.arc(x+size/2,y+size/2,size/2,0,Math.PI*2);ctx.closePath();ctx.fillStyle="#173e32";ctx.fill();ctx.clip();
+ if(img){const scale=Math.max(size/img.width,size/img.height),w=img.width*scale,h=img.height*scale;ctx.drawImage(img,x+(size-w)/2,y+(size-h)/2,w,h);}
+ else{ctx.fillStyle="#e8d28b";ctx.font="bold 68px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText((label||"?").slice(0,1).toUpperCase(),x+size/2,y+size/2);}
+ ctx.restore();ctx.strokeStyle="#e8c76d";ctx.lineWidth=7;ctx.beginPath();ctx.arc(x+size/2,y+size/2,size/2+2,0,Math.PI*2);ctx.stroke();
+}
+async function buildAOSMatchPoster(e){
+ const imgs=await Promise.all([posterLoadImage(AOS_POSTER_LOGO_URL),posterLoadImage(e.homeImage),posterLoadImage(e.awayImage)]),logo=imgs[0],home=imgs[1],away=imgs[2];
+ const c=document.createElement("canvas");c.width=1080;c.height=1350;const x=c.getContext("2d");
+ const bg=x.createLinearGradient(0,0,1080,1350);bg.addColorStop(0,"#071b18");bg.addColorStop(.52,"#123d2e");bg.addColorStop(1,"#081b1b");x.fillStyle=bg;x.fillRect(0,0,1080,1350);
+ const glow=x.createRadialGradient(540,570,40,540,570,650);glow.addColorStop(0,"#d6b65a22");glow.addColorStop(1,"#d6b65a00");x.fillStyle=glow;x.fillRect(0,0,1080,1350);
+ x.strokeStyle="#d9b85e";x.lineWidth=5;x.strokeRect(28,28,1024,1294);x.strokeStyle="#ffffff26";x.lineWidth=2;x.strokeRect(45,45,990,1260);
+ x.fillStyle="#d9bd72";x.font="bold 23px Arial";x.textAlign="center";x.fillText("ANCESTOR OF SYLHET",540,100);
+ if(logo){const max=108,w=logo.width/Math.max(logo.width,logo.height)*max,h=logo.height/Math.max(logo.width,logo.height)*max;x.drawImage(logo,540-w/2,122-h/2,w,h);}
+ x.fillStyle="#fff";x.font="900 72px Arial";x.fillText("MATCH DAY",540,255);
+ x.fillStyle="#e8cf84";x.font="bold 26px Arial";x.fillText(String(e.tournament||"AOS TOURNAMENT").toUpperCase().slice(0,48),540,310);
+ x.fillStyle="#ffffff18";x.fillRect(85,355,910,2);x.fillStyle="#d8c17d";x.font="bold 25px Arial";x.fillText(e.kind==="solo"?"PLAYER SHOWDOWN":"OFFICIAL FIXTURE",540,410);
+ posterDrawImage(x,home,170,470,280,e.homeName);posterDrawImage(x,away,630,470,280,e.awayName);
+ x.fillStyle="#f4d77c";x.font="900 92px Arial";x.fillText("VS",540,630);
+ x.fillStyle="#fff";x.font="bold 34px Arial";x.fillText(posterFitText(x,e.homeName,420,"bold 34px Arial"),310,810);x.fillText(posterFitText(x,e.awayName,420,"bold 34px Arial"),770,810);
+ if(e.homeScore!==null&&e.homeScore!==undefined&&e.awayScore!==null&&e.awayScore!==undefined){x.fillStyle="#f3d779";x.font="bold 48px Arial";x.fillText(e.homeScore+"  :  "+e.awayScore,540,895);}else{x.fillStyle="#d6e7dc";x.font="bold 26px Arial";x.fillText("THE NEXT BATTLE BEGINS",540,895);}
+ x.fillStyle="#ffffff18";x.fillRect(145,950,790,2);x.fillStyle="#e8d18a";x.font="bold 27px Arial";x.fillText(String(e.stage||"MATCH").toUpperCase()+"  •  ROUND "+(e.round||"—"),540,1030);
+ x.fillStyle="#fff";x.font="bold 22px Arial";x.fillText(String(e.status||"SCHEDULED").replace(/_/g," ").toUpperCase(),540,1085);
+ x.fillStyle="#d6e7dc";x.font="bold 22px Arial";x.fillText("PLAY TOGETHER  •  GROW TOGETHER",540,1200);x.fillStyle="#e8cd79";x.font="bold 18px Arial";x.fillText("AOS OFFICIAL MATCH POSTER",540,1260);
+ return c;
+}
+async function downloadAOSMatchPoster(id,kind){
+ const e=matchPosterEntries().find(z=>String(z.id)===String(id)&&z.kind===kind);if(!e)return msg("Fixture পাওয়া যায়নি।","error");
+ try{const c=await buildAOSMatchPoster(e),a=document.createElement("a");a.download="AOS-"+(kind==="solo"?"Solo":"Team")+"-VS-"+String(id).slice(0,8)+".png";a.href=c.toDataURL("image/png");a.click();msg("VS Poster PNG Download হয়েছে।","success");}catch(err){msg("Poster তৈরি হয়নি: "+err.message,"error");}
+}
+async function shareAOSMatchPoster(id,kind){
+ const e=matchPosterEntries().find(z=>String(z.id)===String(id)&&z.kind===kind);if(!e)return msg("Fixture পাওয়া যায়নি।","error");
+ try{const c=await buildAOSMatchPoster(e),blob=await new Promise(r=>c.toBlob(r,"image/png"));if(!blob)throw new Error("PNG তৈরি করা যায়নি");const f=new File([blob],"AOS-Match-"+String(id).slice(0,8)+".png",{type:"image/png"});
+ if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[f]}))){await navigator.share({title:"AOS Match Poster",text:e.homeName+" vs "+e.awayName+" · "+e.tournament,files:[f]});}
+ else{const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500);msg("Direct Share সমর্থিত নয়, Poster Download হয়েছে।","success");}
+ }catch(err){if(err.name!=="AbortError")msg("Poster Share হয়নি: "+err.message,"error");}
+}
