@@ -531,7 +531,7 @@ function setupAuctionArenaTournamentSelect() {
     tabs.id="auctionManagementTabs";
     tabs.className="apf-tabs auction-arena-main-tabs";
     tabs.style.margin="10px 0 14px";
-    tabs.innerHTML='<button class="auction-dashboard-tab" data-tab="live" onclick="setAuctionArenaTab(this.dataset.tab)">📡 LIVE AUCTION DASHBOARD</button><button data-tab="control" onclick="setAuctionArenaTab(this.dataset.tab)">⚙️ Auction Control Center</button><button data-tab="teams" onclick="setAuctionArenaTab(this.dataset.tab)">👥 Captain / Manager & Team Budget Setup</button><button data-tab="squads" onclick="setAuctionArenaTab(this.dataset.tab)">🏆 Teams, Budgets & Squads</button><button data-tab="ranking" onclick="setAuctionArenaTab(this.dataset.tab)">📊 Player Auction Ranking</button><button data-tab="playerSquads" onclick="setAuctionArenaTab(this.dataset.tab)">👥 Team Squads</button><button data-tab="draw" onclick="setAuctionArenaTab(this.dataset.tab)">🎯 Fixture Draw</button><button data-tab="liveMatches" onclick="setAuctionArenaTab(this.dataset.tab)">🔴 Live Matches</button><button data-tab="results" onclick="setAuctionArenaTab(this.dataset.tab)">📋 Results & Review</button>';
+    tabs.innerHTML='<button class="auction-dashboard-tab" data-tab="live" onclick="setAuctionArenaTab(this.dataset.tab)">📡 LIVE AUCTION DASHBOARD</button><button data-tab="registration" onclick="setAuctionArenaTab(this.dataset.tab)">📝 Player Registration</button><button data-tab="control" onclick="setAuctionArenaTab(this.dataset.tab)">⚙️ Auction Control Center</button><button data-tab="teams" onclick="setAuctionArenaTab(this.dataset.tab)">👥 Captain / Manager & Team Budget Setup</button><button data-tab="squads" onclick="setAuctionArenaTab(this.dataset.tab)">🏆 Teams, Budgets & Squads</button><button data-tab="ranking" onclick="setAuctionArenaTab(this.dataset.tab)">📊 Player Auction Ranking</button><button data-tab="playerSquads" onclick="setAuctionArenaTab(this.dataset.tab)">👥 Team Squads</button><button data-tab="draw" onclick="setAuctionArenaTab(this.dataset.tab)">🎯 Fixture Draw</button><button data-tab="liveMatches" onclick="setAuctionArenaTab(this.dataset.tab)">🔴 Live Matches</button><button data-tab="results" onclick="setAuctionArenaTab(this.dataset.tab)">📋 Results & Review</button>';
   }
   const makePanel=(id)=>{let el=$(id);if(!el){el=document.createElement("div");el.id=id;el.className="card";el.style.marginBottom="14px";}return el;};
   const panel=makePanel("auctionControlPanel");
@@ -540,6 +540,7 @@ function setupAuctionArenaTournamentSelect() {
   const rankingPanel=makePanel("auctionRankingPanel");
   const matchPanel=makePanel("auctionMatchCenter");
   const chatPanel=makePanel("auctionChatPanel");
+  const registrationPanel=makePanel("auctionRegistrationPanel");
   if(!liveDashboard){
     liveDashboard=document.createElement("div");
     liveDashboard.id="auctionLiveDashboard";
@@ -548,7 +549,7 @@ function setupAuctionArenaTournamentSelect() {
     liveDashboard.innerHTML='<div class="head"><h2>📡 Live Auction Dashboard</h2><span class="pill gold">LIVE ARENA</span></div>';
     parent.insertBefore(liveDashboard,list);
   }
-  [selectorCard,tabs,panel,setupPanel,publicPanel,rankingPanel,matchPanel,chatPanel].forEach(el=>{
+  [selectorCard,tabs,registrationPanel,panel,setupPanel,publicPanel,rankingPanel,matchPanel,chatPanel].forEach(el=>{
     if(el.parentElement!==parent||el.nextElementSibling!==liveDashboard)parent.insertBefore(el,liveDashboard);
   });
   if(list.parentElement!==liveDashboard)liveDashboard.appendChild(list);
@@ -899,6 +900,8 @@ function renderAuctionControlPanel(){
   teamsPanel.innerHTML='<div class="empty">Tournament নির্বাচন করুন।</div>';
   rankingPanel.innerHTML='<div class="empty">Tournament নির্বাচন করুন।</div>';
   $("auctionMatchCenter").innerHTML='<div class="empty">Tournament নির্বাচন করুন।</div>';
+  registrationPanel.innerHTML='<div class="empty">Auction Tournament নির্বাচন করুন।</div>';
+  registrationPanel.classList.toggle("hidden",auctionArenaTab!=="registration");
   panel.classList.toggle("hidden",auctionArenaTab!=="control");
   setupPanel.classList.toggle("hidden",auctionArenaTab!=="teams");
   teamsPanel.classList.toggle("hidden",auctionArenaTab!=="squads");
@@ -935,8 +938,57 @@ function renderAuctionControlPanel(){
  rankingPanel.classList.toggle("hidden",auctionArenaTab!=="ranking");
  $("auctionMatchCenter").classList.toggle("hidden",!["playerSquads","draw","liveMatches","results"].includes(auctionArenaTab));
  $("auctionChatPanel").classList.toggle("hidden",auctionArenaTab!=="control");
+ registrationPanel.classList.toggle("hidden",auctionArenaTab!=="registration");
  liveDashboard.classList.toggle("hidden",auctionArenaTab!=="live");
+ renderAuctionRegistrationPanel();
  renderAuctionMatchCenter();renderAuctionChat();startAuctionCallTicker();
+}
+
+async function registerAuctionTournamentPlayer(){
+ if(!me)return openAuth();
+ if(!auctionTournamentId)return msg("আগে Auction Tournament নির্বাচন করুন।","error");
+ const profile=players.find(p=>String(p.id)===String(me.id));
+ if(!profile)return msg("আগে Player Profile Registration সম্পন্ন করুন।","error");
+ const exists=await db.from("tournament_participants").select("id,status").eq("tournament_id",auctionTournamentId).eq("profile_id",me.id).maybeSingle();
+ if(exists.error)return msg("Registration check হয়নি: "+exists.error.message,"error");
+ if(exists.data)return msg("এই Auction Tournament-এ তোমার Registration আগে থেকেই আছে: "+exists.data.status,"notice");
+ const result=await db.from("tournament_participants").insert({tournament_id:auctionTournamentId,profile_id:me.id,status:"pending"});
+ if(result.error)return msg("Registration Submit হয়নি: "+result.error.message,"error");
+ msg("Auction Arena Registration জমা হয়েছে। Admin Approve করলে নাম Auction Bid Player Pool-এ স্বয়ংক্রিয়ভাবে যুক্ত হবে।","success");
+ await renderAuctionRegistrationPanel();
+}
+async function reviewAuctionTournamentRegistration(id,nextStatus){
+ if(!["admin","sub_admin"].includes(String(role).toLowerCase()))return msg("শুধু Admin/Sub Admin Registration Approve করতে পারবেন।","error");
+ if(!["approved","rejected"].includes(nextStatus))return;
+ const result=await db.from("tournament_participants").update({status:nextStatus}).eq("id",id).eq("tournament_id",auctionTournamentId);
+ if(result.error)return msg("Registration Update হয়নি: "+result.error.message,"error");
+ if(nextStatus==="approved"){
+  await loadAll();
+  await loadAuctionTeams(auctionTournamentId,false);
+  msg("Registration Approved! Player স্বয়ংক্রিয়ভাবে Auction Bid Pool-এ যুক্ত হয়েছে।","success");
+ }else msg("Registration Reject করা হয়েছে।","success");
+ await renderAuctionRegistrationPanel();
+ renderAuctionControlPanel();
+}
+async function renderAuctionRegistrationPanel(){
+ const root=$("auctionRegistrationPanel");if(!root)return;
+ if(!auctionTournamentId){root.innerHTML='<div class="empty">Auction Tournament নির্বাচন করুন।</div>';return;}
+ const isAdmin=["admin","sub_admin"].includes(String(role).toLowerCase());
+ const profile=players.find(p=>String(p.id)===String(me?.id));
+ const [rowsResult,poolResult]=await Promise.all([
+  db.from("tournament_participants").select("id,profile_id,status,created_at,profile:profiles(display_name,efootball_id,device,avatar_url)").eq("tournament_id",auctionTournamentId).order("created_at",{ascending:false}),
+  db.from("auction_players").select("id,profile_id,status,serial_no").eq("tournament_id",auctionTournamentId)
+ ]);
+ if(rowsResult.error){root.innerHTML='<div class="empty">Registration list load হয়নি: '+esc(rowsResult.error.message)+'</div>';return;}
+ const rows=rowsResult.data||[],pool=poolResult.data||[];
+ const myRow=rows.find(r=>String(r.profile_id)===String(me?.id));
+ const form=me?(profile?'<div class="card" style="background:#f8fbff;box-shadow:none;margin-bottom:14px"><h3>Register for this Auction</h3><p class="muted">তোমার Player Profile থেকে তথ্য নেওয়া হবে। Admin Approval-এর পরই Bid Pool-এ নাম যাবে।</p>'+(myRow?'<span class="pill gold">Your Status: '+esc(myRow.status)+'</span>':'<button class="btn green" onclick="registerAuctionTournamentPlayer()">Register for Auction Arena</button>')+'</div>':'<div class="notice">Auction-এ Register করতে আগে Player Profile সম্পন্ন করুন।</div>'):'<div class="notice">Auction Arena-তে Register করতে Login করুন।</div>';
+ const list=rows.map(r=>{
+  const p=r.profile||{},inPool=pool.find(x=>String(x.profile_id)===String(r.profile_id));
+  const actions=isAdmin&&r.status==="pending"?'<button class="btn green" data-id="'+r.id+'" data-status="approved" onclick="reviewAuctionTournamentRegistration(this.dataset.id,this.dataset.status)">Approve & Add to Bid Pool</button><button class="btn danger" data-id="'+r.id+'" data-status="rejected" onclick="reviewAuctionTournamentRegistration(this.dataset.id,this.dataset.status)">Reject</button>':"";
+  return '<div class="item">'+(p.avatar_url?'<img src="'+esc(p.avatar_url)+'" style="width:46px;height:46px;border-radius:50%;object-fit:cover">':'<div class="avatar">👤</div>')+'<div class="grow"><b>'+esc(p.display_name||"Player")+'</b><small>'+esc(p.efootball_id||"")+' · '+esc(r.status)+(inPool?' · Bid Pool #'+(inPool.serial_no||"—"):'')+'</small></div>'+actions+'</div>';
+ }).join("");
+ root.innerHTML='<div class="head" style="margin:0 0 12px"><div><h3>📝 Auction Player Registration</h3><p class="muted">এই Tournament-এর Registration আলাদা। Approved Player-ই Auction Bid Pool-এ যাবে।</p></div><span class="pill">'+rows.length+' Registered · '+pool.length+' Pool</span></div>'+form+(isAdmin?'<div class="card" style="box-shadow:none;background:#fff9e9;margin-bottom:12px"><b>Admin Review</b><p class="muted">Approve করলে player auction_players-এ available status-এ যুক্ত হবে এবং Auction Bid list-এ দেখা যাবে।</p></div>':'')+'<div class="list">'+(list||'<div class="empty">এখনো কেউ এই Auction-এ Register করেনি।</div>')+'</div>';
 }
 async function loadAuctionPlayerFixtures(tournamentId){
   auctionPlayerFixtures=[];auctionPlayerSubmissions=[];
