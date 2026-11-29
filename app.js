@@ -2612,6 +2612,16 @@ async function savePlayerMatchStats(){
  if(error)return msg("Player Stats Save Error: "+error.message+" — Supabase SQL migration চালানো হয়েছে কি না দেখুন।","error");
  msg("Player Match Stats Save হয়েছে। Award Ranking আপডেট হচ্ছে।","success");await loadAll();
 }
+function renderHomeManagement(){
+ const box=$("homeManagementList");if(!box)return;
+ const records=managementTableReady
+  ? managementMembers.filter(m=>m.is_active).sort((a,b)=>Number(a.display_order||0)-Number(b.display_order||0))
+  : players.filter(p=>["admin","moderator","sub_admin"].includes(String(p.role||"").toLowerCase())).map(p=>({id:p.id,name:p.display_name,position:String(p.role).toLowerCase()==="admin"?"Administrator":String(p.role).toLowerCase()==="sub_admin"?"Sub Admin":"Moderator",department:"AOS Management",photo_url:p.avatar_url,is_active:true}));
+ box.innerHTML=records.map(m=>{
+  const photo=m.photo_url?'<img loading="lazy" src="'+esc(m.photo_url)+'" alt="'+esc(m.name||"Management member")+'" onerror="this.parentElement.textContent=\''+esc((m.name||"A").trim().charAt(0).toUpperCase())+'\'">':esc((m.name||"A").trim().charAt(0).toUpperCase());
+  return '<article class="home-management-card"><div class="home-management-photo">'+photo+'</div><h3>'+esc(m.name||"AOS Management")+'</h3><span class="home-management-position">'+esc(m.position||"Management Member")+'</span>'+(m.department?'<p>'+esc(m.department)+'</p>':'')+'</article>';
+ }).join("")||'<div class="empty">Management Panel-এ এখনো কোনো Active Member প্রকাশ করা হয়নি।</div>';
+}
 function renderManagement(){
  const box=$("managementList");if(!box)return;
  const panel=$("managementAdminPanel");
@@ -2768,6 +2778,7 @@ function render() {
   ensurePlayerApprovalPanel();
   renderAwards();
   renderManagement();
+  renderHomeManagement();
   setupPlayerStatsAdminUI();
   setupAuctionTournamentSelect();
   setupAuctionArenaTournamentSelect();
