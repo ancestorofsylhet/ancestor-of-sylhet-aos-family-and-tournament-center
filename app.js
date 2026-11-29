@@ -2824,7 +2824,7 @@ async function loadProfileApprovalPanel(){
 }
 
 async function renderAccountRecoveryRequests(){
- const box=$("adminAccountRecoveryRequests");if(!box)return;
+ const box=$("adminAccountRecoveryRequests");if(!box)return;if(String(role).toLowerCase()!=="admin"){box.innerHTML='<div class="empty">Gmail Recovery Request শুধু Main Admin দেখতে পারবেন।</div>';return;}
  const {data,error}=await db.from("aos_account_recovery_requests").select("*").eq("status","pending").order("created_at",{ascending:true});
  if(error){box.innerHTML='<div class="notice error">'+esc(error.message)+'</div>';return;}
  box.innerHTML=(data||[]).map(r=>{
@@ -2833,7 +2833,7 @@ async function renderAccountRecoveryRequests(){
  }).join("")||'<div class="empty">কোনো Pending Gmail Recovery Request নেই।</div>';
 }
 async function reviewAccountRecovery(id,status){
- if(!requireAdmin())return;
+ if(!requireMainAdmin())return;
  const {error}=await db.from("aos_account_recovery_requests").update({status,reviewed_at:new Date().toISOString(),reviewed_by:me.id}).eq("id",id);
  if(error)return msg("Request update হয়নি: "+error.message,"error");
  msg("Recovery Request update হয়েছে। Player-কে নিরাপদভাবে যোগাযোগ করুন।","success");
