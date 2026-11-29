@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ancestorofsylhet.github.io/ancestor-of-sylhet-aos-family-and-tournament-center/sitemap.xml
