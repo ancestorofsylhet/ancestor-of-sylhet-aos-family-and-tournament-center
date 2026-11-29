@@ -168,7 +168,15 @@ async function submitGmailRecovery(){
  ["recoveryPlayerName","recoveryEfootballId","recoveryDevice","recoveryClub","recoveryContact","recoveryDetails"].forEach(id=>$(id).value="");
  closeAuth();msg("Gmail Recovery Request Admin-এর কাছে জমা হয়েছে। পরিচয় যাচাইয়ের পর Admin যোগাযোগ করবেন।","success");
 }
-async function doAuth(mode){if(!db)return msg("আগে config.js-এ Supabase URL ও anon key বসান।","error");const email=$("authEmail").value.trim(),password=$("authPass").value;if(!email||!password)return msg("Email ও Password দিন।","error");const r=mode==="login"?await db.auth.signInWithPassword({email,password}):await db.auth.signUp({email,password});if(r.error)return msg(r.error.message,"error");if(mode==="signup"&&!r.data.session){msg("Account তৈরি হয়েছে। Email verification সম্পন্ন করে Login করুন।","success");return}session=r.data.session;closeAuth();await loadAll();msg("সফলভাবে Login হয়েছে।","success")}
+async function sendEmailVerification(){
+ if(!db||!me?.email)return msg("আগে Login করুন।","error");
+ if(me.email_confirmed_at)return msg("এই Email ইতোমধ্যে Verified হয়েছে।","success");
+ const redirectTo=window.location.origin+window.location.pathname+"?email-verified=1";
+ const {error}=await db.auth.resend({type:"signup",email:me.email,options:{emailRedirectTo:redirectTo}});
+ if(error)return msg("Verification Email পাঠানো যায়নি: "+error.message,"error");
+ msg("Verification Link পাঠানো হয়েছে। Gmail Inbox/Spam দেখে Link-এ ক্লিক করুন।","success");
+}
+async function doAuth(mode){if(!db)return msg("আগে config.js-এ Supabase URL ও anon key বসান।","error");const email=$("authEmail").value.trim(),password=$("authPass").value;if(!email||!password)return msg("Email ও Password দিন।","error");const r=mode==="login"?await db.auth.signInWithPassword({email,password}):await db.auth.signUp({email,password});if(r.error)return msg(r.error.message,"error");if(mode==="signup"&&!r.data.session){msg("Account তৈরি হয়েছে, কিন্তু Supabase এখনো Verification ছাড়া Login অনুমতি দিচ্ছে না। Auth settings-এ Allow unverified email sign-in চালু করতে হবে।","success");return}session=r.data.session;closeAuth();await loadAll();msg(mode==="signup"?"Account তৈরি হয়েছে। Email এখনই Verify না করলেও ব্যবহার করতে পারবে; পরে My Dashboard থেকে Verify করতে পারবে।":"সফলভাবে Login হয়েছে।","success")}
 async function logout(){await leaveAuctionVoice();await db.auth.signOut();session=null;me=null;role="player";await loadAll()}
 async function init(){if(!ready){msg("Supabase এখনো সংযুক্ত নয়। ZIP-এর SETUP_GUIDE.md অনুসরণ করে config.js তৈরি করুন।");return}const {data}=await db.auth.getSession();session=data.session;db.auth.onAuthStateChange((event,s)=>{session=s;if(event==="PASSWORD_RECOVERY"){setTimeout(()=>{openAuth();showAuthView("resetPassword")},0)}setTimeout(loadAll,0)});await loadAll();setupAuctionRealtime()}
 function renderHeaderAccount(){const box=$("userLabel");if(!box)return;if(!me){box.innerHTML="<span class=\"header-guest-avatar\">👤</span><span class=\"header-user-name\">Guest</span>";return;}const name=currentProfile?.display_name||"AOS Player",photo=currentProfile?.avatar_url;box.innerHTML=(photo?"<img class=\"header-user-photo\" src=\""+esc(photo)+"\" alt=\"Profile photo\">":"<span class=\"header-guest-avatar\">"+esc(name.trim().charAt(0).toUpperCase())+"</span>")+"<span class=\"header-user-name\">"+esc(name)+"</span>";}
@@ -2508,6 +2516,7 @@ const teamIds=[...new Set([
           <h3>${esc(profile.display_name||"Player")}</h3>
           <p class="muted">${esc(me.email)}</p>
           <span class="pill">${esc(role)}</span>
+          <div style="margin-top:9px">${me.email_confirmed_at?'<span class="pill">✓ Email Verified</span>':'<span class="pill gold">Email Not Verified</span> <button class="btn light" style="margin-left:6px" onclick="sendEmailVerification()">Verify Email Now</button>'}</div>
         </div>
       </div>
 
