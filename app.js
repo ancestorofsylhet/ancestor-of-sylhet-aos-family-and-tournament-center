@@ -891,7 +891,7 @@ function setAuctionArenaTab(tab){
  renderAuctionControlPanel();
 }
 function renderAuctionControlPanel(){
- const nav=$("auctionManagementTabs"),panel=$("auctionControlPanel"),setupPanel=$("auctionTeamSetupPanel"),teamsPanel=$("auctionTeamsPublic"),rankingPanel=$("auctionRankingPanel"),liveDashboard=$("auctionLiveDashboard");
+ const nav=$("auctionManagementTabs"),panel=$("auctionControlPanel"),setupPanel=$("auctionTeamSetupPanel"),teamsPanel=$("auctionTeamsPublic"),rankingPanel=$("auctionRankingPanel"),liveDashboard=$("auctionLiveDashboard"),registrationPanel=$("auctionRegistrationPanel");
  if(!nav||!panel||!setupPanel||!teamsPanel||!rankingPanel||!liveDashboard)return;
  nav.querySelectorAll("button").forEach(b=>b.classList.toggle("active",b.dataset.tab===auctionArenaTab));
  if(!auctionTournamentId){
