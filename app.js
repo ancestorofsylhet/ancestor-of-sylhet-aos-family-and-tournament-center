@@ -135,11 +135,42 @@ async function deleteAOSMemory(id){
 }
 document.addEventListener("change",e=>{if(e.target&&e.target.id==="communityPostImage")$("communityImageName").textContent=e.target.files?.[0]?.name||"No photo selected";});
 function go(id){if(id==="subAdminManagement"&&!requireMainAdmin())return;document.querySelectorAll(".page").forEach(x=>x.classList.add("hidden"));const page=$(id);if(!page)return;page.classList.remove("hidden");document.querySelectorAll(".bottom button,.top-nav button,.sidebar-link").forEach(x=>x.classList.toggle("active",x.dataset.id===id));toggleAOSSidebar(false);render();window.scrollTo(0,0)}
-function openAuth(){$("authModal").classList.remove("hidden")}
+function openAuth(){$("authModal").classList.remove("hidden");showAuthView("login")}
 function closeAuth(){$("authModal").classList.add("hidden")}
+function showAuthView(view){["login","forgotPassword","forgotGmail","resetPassword"].forEach(v=>{const el=$("authView"+v.charAt(0).toUpperCase()+v.slice(1));if(el)el.classList.toggle("hidden",v!==view)});const title=$("authTitle");if(title)title.textContent=({login:"Login",forgotPassword:"Forgot Password",forgotGmail:"Forgot Gmail",resetPassword:"Set New Password"})[view]||"Account Recovery"}
+async function requestPasswordReset(){
+ if(!db)return msg("Supabase সংযুক্ত নেই।","error");
+ const email=$("authEmail").value.trim();if(!email)return msg("Registration Gmail লিখুন।","error");
+ const redirectTo=window.location.origin+window.location.pathname+"?password-reset=1";
+ const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo});
+ if(error)return msg("Reset email পাঠানো যায়নি: "+error.message,"error");
+ msg("যদি এই Gmail-এ AOS Account থাকে, Password Reset Link পাঠানো হয়েছে। Inbox ও Spam folder দেখুন।","success");
+}
+async function saveNewPassword(){
+ if(!db)return;
+ const password=$("newAuthPassword").value,confirm=$("confirmAuthPassword").value;
+ if(password.length<8)return msg("নতুন Password কমপক্ষে ৮ অক্ষরের দিন।","error");
+ if(password!==confirm)return msg("দুটি Password মিলছে না।","error");
+ const {error}=await db.auth.updateUser({password});
+ if(error)return msg("Password পরিবর্তন হয়নি: "+error.message,"error");
+ $("newAuthPassword").value="";$("confirmAuthPassword").value="";
+ closeAuth();msg("নতুন Password সফলভাবে সেট হয়েছে। এখন Login করতে পারবেন।","success");
+}
+async function submitGmailRecovery(){
+ if(!db)return;
+ const display_name=$("recoveryPlayerName").value.trim(),efootball_id=$("recoveryEfootballId").value.trim();
+ const device=$("recoveryDevice").value.trim(),club_name=$("recoveryClub").value.trim();
+ const contact_email=$("recoveryContact").value.trim(),details=$("recoveryDetails").value.trim();
+ if(!display_name||!efootball_id)return msg("Player Name ও eFootball ID আবশ্যক।","error");
+ if(contact_email&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(contact_email))return msg("সঠিক Contact Email দিন।","error");
+ const {error}=await db.from("aos_account_recovery_requests").insert({display_name,efootball_id,device:device||null,club_name:club_name||null,contact_email:contact_email||null,details:details||null});
+ if(error)return msg("Request জমা হয়নি: "+error.message,"error");
+ ["recoveryPlayerName","recoveryEfootballId","recoveryDevice","recoveryClub","recoveryContact","recoveryDetails"].forEach(id=>$(id).value="");
+ closeAuth();msg("Gmail Recovery Request Admin-এর কাছে জমা হয়েছে। পরিচয় যাচাইয়ের পর Admin যোগাযোগ করবেন।","success");
+}
 async function doAuth(mode){if(!db)return msg("আগে config.js-এ Supabase URL ও anon key বসান।","error");const email=$("authEmail").value.trim(),password=$("authPass").value;if(!email||!password)return msg("Email ও Password দিন।","error");const r=mode==="login"?await db.auth.signInWithPassword({email,password}):await db.auth.signUp({email,password});if(r.error)return msg(r.error.message,"error");if(mode==="signup"&&!r.data.session){msg("Account তৈরি হয়েছে। Email verification সম্পন্ন করে Login করুন।","success");return}session=r.data.session;closeAuth();await loadAll();msg("সফলভাবে Login হয়েছে।","success")}
 async function logout(){await leaveAuctionVoice();await db.auth.signOut();session=null;me=null;role="player";await loadAll()}
-async function init(){if(!ready){msg("Supabase এখনো সংযুক্ত নয়। ZIP-এর SETUP_GUIDE.md অনুসরণ করে config.js তৈরি করুন।");return}const {data}=await db.auth.getSession();session=data.session;db.auth.onAuthStateChange((_e,s)=>{session=s;setTimeout(loadAll,0)});await loadAll();setupAuctionRealtime()}
+async function init(){if(!ready){msg("Supabase এখনো সংযুক্ত নয়। ZIP-এর SETUP_GUIDE.md অনুসরণ করে config.js তৈরি করুন।");return}const {data}=await db.auth.getSession();session=data.session;db.auth.onAuthStateChange((event,s)=>{session=s;if(event==="PASSWORD_RECOVERY"){setTimeout(()=>{openAuth();showAuthView("resetPassword")},0)}setTimeout(loadAll,0)});await loadAll();setupAuctionRealtime()}
 function renderHeaderAccount(){const box=$("userLabel");if(!box)return;if(!me){box.innerHTML="<span class=\"header-guest-avatar\">👤</span><span class=\"header-user-name\">Guest</span>";return;}const name=currentProfile?.display_name||"AOS Player",photo=currentProfile?.avatar_url;box.innerHTML=(photo?"<img class=\"header-user-photo\" src=\""+esc(photo)+"\" alt=\"Profile photo\">":"<span class=\"header-guest-avatar\">"+esc(name.trim().charAt(0).toUpperCase())+"</span>")+"<span class=\"header-user-name\">"+esc(name)+"</span>";}
 async function loadAll(){if(!db)return;loadSiteLogo();const {data:{user}}=await db.auth.getUser();me=user;if(user){let p=await db.from("profiles").select("*").eq("id",user.id).maybeSingle();currentProfile=p.data||null;role=currentProfile?.role||"player"}else{role="player";currentProfile=null}renderHeaderAccount();$("authBtn").textContent=user?"Logout":"Login";$("authBtn").onclick=user?logout:openAuth;
 const [t,p,tm,m,st,a,b,ch,soloFixtures]=await Promise.all([
@@ -2777,7 +2808,7 @@ async function loadMyProfileRequests(){
 function ensurePlayerApprovalPanel(){
  if(!["admin","sub_admin"].includes(String(role).toLowerCase()))return;
  const area=$("adminProfileApprovalMount");if(!area)return;
- if(!$("playerApprovalPanel"))area.insertAdjacentHTML("beforeend",'<div class="card" id="playerApprovalPanel" style="margin-bottom:15px"><div class="head"><h3>Player Registration & Profile Approval</h3><span class="pill gold">Admin & Sub Admin</span></div><p class="muted">Player-এর Profile Edit Request অনুমোদন বা বাতিল করুন। প্রয়োজন হলে Player-কে Remove করুন।</p><div id="profileEditRequestList" class="list"></div><div class="head"><h3>All Player Information</h3><span class="pill">Admin Only</span></div><p class="muted">সব Registered Player-এর নাম, ছবি, Gmail, eFootball ID, Device, Club, Role ও Account Status এখানে দেখা যাবে।</p><input id="adminPlayerSearch" oninput="renderAdminPlayerDirectory()" placeholder="নাম, Gmail, eFootball ID, Device বা Club দিয়ে খুঁজুন"><div id="adminRegisteredPlayers" class="list"></div></div>');
+ if(!$("playerApprovalPanel"))area.insertAdjacentHTML("beforeend",'<div class="card" id="playerApprovalPanel" style="margin-bottom:15px"><div class="head"><h3>Player Registration & Profile Approval</h3><span class="pill gold">Admin & Sub Admin</span></div><p class="muted">Player-এর Profile Edit Request অনুমোদন বা বাতিল করুন। প্রয়োজন হলে Player-কে Remove করুন।</p><div id="profileEditRequestList" class="list"></div><div class="head"><h3>Gmail Recovery Requests</h3><span class="pill">Admin Only</span></div><div id="adminAccountRecoveryRequests" class="list"></div><div class="head"><h3>All Player Information</h3><span class="pill">Admin Only</span></div><p class="muted">সব Registered Player-এর নাম, ছবি, Gmail, eFootball ID, Device, Club, Role ও Account Status এখানে দেখা যাবে।</p><input id="adminPlayerSearch" oninput="renderAdminPlayerDirectory()" placeholder="নাম, Gmail, eFootball ID, Device বা Club দিয়ে খুঁজুন"><div id="adminRegisteredPlayers" class="list"></div></div>');
  loadProfileApprovalPanel();
 }
 
@@ -2789,7 +2820,24 @@ async function loadProfileApprovalPanel(){
  else reqBox.innerHTML=(requests||[]).map(r=>{const p=players.find(x=>String(x.id)===String(r.player_id))||{},d=r.requested_data||{};return '<div class="item"><div class="grow"><b>'+esc(p.display_name||d.display_name||"Player")+'</b><small>Name: '+esc(d.display_name||"—")+' · Device: '+esc(d.device||"—")+' · User ID: '+esc(d.efootball_id||"—")+' · Club: '+esc(d.club_name||"—")+'</small></div><button class="btn green" onclick="reviewProfileRequest(&quot;'+r.id+'&quot;,true)">Approve</button><button class="btn light" onclick="reviewProfileRequest(&quot;'+r.id+'&quot;,false)">Reject</button></div>';}).join("")||'<div class="empty">কোনো Pending Profile Request নেই।</div>';
  const {data:directory,error:directoryError}=await db.rpc("aos_admin_player_directory");
  if(directoryError){playerBox.innerHTML='<div class="notice error">Player directory load হয়নি: '+esc(directoryError.message)+'</div>';return;}
- adminPlayerDirectory=directory||[];renderAdminPlayerDirectory();
+ adminPlayerDirectory=directory||[];renderAdminPlayerDirectory();await renderAccountRecoveryRequests();
+}
+
+async function renderAccountRecoveryRequests(){
+ const box=$("adminAccountRecoveryRequests");if(!box)return;
+ const {data,error}=await db.from("aos_account_recovery_requests").select("*").eq("status","pending").order("created_at",{ascending:true});
+ if(error){box.innerHTML='<div class="notice error">'+esc(error.message)+'</div>';return;}
+ box.innerHTML=(data||[]).map(r=>{
+  const p=adminPlayerDirectory.find(x=>String(x.efootball_id||"").trim().toLowerCase()===String(r.efootball_id||"").trim().toLowerCase());
+  return '<article class="item admin-player-row"><div class="grow"><b>'+esc(r.display_name)+'</b><small>eFootball ID: '+esc(r.efootball_id)+' · Device: '+esc(r.device||"—")+' · Club: '+esc(r.club_name||"—")+'</small><small>Contact: '+esc(r.contact_email||"Not provided")+' · Submitted: '+new Date(r.created_at).toLocaleString()+'</small><small style="color:#d7ee82">Possible registered Gmail (Admin only): '+esc(p?.email||"No exact eFootball ID match")+'</small><small>'+esc(r.details||"")+'</small></div><button class="btn green" onclick="reviewAccountRecovery(&quot;'+r.id+'&quot;,&quot;reviewed&quot;)">Reviewed</button><button class="btn light" onclick="reviewAccountRecovery(&quot;'+r.id+'&quot;,&quot;closed&quot;)">Close</button></article>';
+ }).join("")||'<div class="empty">কোনো Pending Gmail Recovery Request নেই।</div>';
+}
+async function reviewAccountRecovery(id,status){
+ if(!requireAdmin())return;
+ const {error}=await db.from("aos_account_recovery_requests").update({status,reviewed_at:new Date().toISOString(),reviewed_by:me.id}).eq("id",id);
+ if(error)return msg("Request update হয়নি: "+error.message,"error");
+ msg("Recovery Request update হয়েছে। Player-কে নিরাপদভাবে যোগাযোগ করুন।","success");
+ await renderAccountRecoveryRequests();
 }
 function renderAdminPlayerDirectory(){
  const box=$("adminRegisteredPlayers");if(!box)return;
