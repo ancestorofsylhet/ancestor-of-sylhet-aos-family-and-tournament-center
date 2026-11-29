@@ -3,7 +3,7 @@
 const cfg=window.AOS_CONFIG||{};
 const ready=!!(cfg.SUPABASE_URL&&cfg.SUPABASE_ANON_KEY&&!cfg.SUPABASE_URL.includes("YOUR_")&&!cfg.SUPABASE_ANON_KEY.includes("YOUR_"));
 const db=ready?window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY):null;
-let session=null,me=null,role="player",tournaments=[],teams=[],players=[],matches=[],standings=[],auctionPlayers=[],auctionBids=[],champions=[],auctionTeams=[],matchPosterSoloFixtures=[];
+let session=null,me=null,role="player",currentProfile=null,adminPlayerDirectory=[],tournaments=[],teams=[],players=[],matches=[],standings=[],auctionPlayers=[],auctionBids=[],champions=[],auctionTeams=[],matchPosterSoloFixtures=[];
 let myParticipation=[];
 let myTournamentRegs=[];
 let currentTournamentCard=null;
@@ -140,7 +140,8 @@ function closeAuth(){$("authModal").classList.add("hidden")}
 async function doAuth(mode){if(!db)return msg("আগে config.js-এ Supabase URL ও anon key বসান।","error");const email=$("authEmail").value.trim(),password=$("authPass").value;if(!email||!password)return msg("Email ও Password দিন।","error");const r=mode==="login"?await db.auth.signInWithPassword({email,password}):await db.auth.signUp({email,password});if(r.error)return msg(r.error.message,"error");if(mode==="signup"&&!r.data.session){msg("Account তৈরি হয়েছে। Email verification সম্পন্ন করে Login করুন।","success");return}session=r.data.session;closeAuth();await loadAll();msg("সফলভাবে Login হয়েছে।","success")}
 async function logout(){await leaveAuctionVoice();await db.auth.signOut();session=null;me=null;role="player";await loadAll()}
 async function init(){if(!ready){msg("Supabase এখনো সংযুক্ত নয়। ZIP-এর SETUP_GUIDE.md অনুসরণ করে config.js তৈরি করুন।");return}const {data}=await db.auth.getSession();session=data.session;db.auth.onAuthStateChange((_e,s)=>{session=s;setTimeout(loadAll,0)});await loadAll();setupAuctionRealtime()}
-async function loadAll(){if(!db)return;loadSiteLogo();const {data:{user}}=await db.auth.getUser();me=user;if(user){let p=await db.from("profiles").select("*").eq("id",user.id).maybeSingle();role=p.data?.role||"player"}else role="player";$("userLabel").textContent=user?(user.email+" · "+role):"Guest";$("authBtn").textContent=user?"Logout":"Login";$("authBtn").onclick=user?logout:openAuth;
+function renderHeaderAccount(){const box=$("userLabel");if(!box)return;if(!me){box.innerHTML="<span class=\"header-guest-avatar\">👤</span><span class=\"header-user-name\">Guest</span>";return;}const name=currentProfile?.display_name||"AOS Player",photo=currentProfile?.avatar_url;box.innerHTML=(photo?"<img class=\"header-user-photo\" src=\""+esc(photo)+"\" alt=\"Profile photo\">":"<span class=\"header-guest-avatar\">"+esc(name.trim().charAt(0).toUpperCase())+"</span>")+"<span class=\"header-user-name\">"+esc(name)+"</span>";}
+async function loadAll(){if(!db)return;loadSiteLogo();const {data:{user}}=await db.auth.getUser();me=user;if(user){let p=await db.from("profiles").select("*").eq("id",user.id).maybeSingle();currentProfile=p.data||null;role=currentProfile?.role||"player"}else{role="player";currentProfile=null}renderHeaderAccount();$("authBtn").textContent=user?"Logout":"Login";$("authBtn").onclick=user?logout:openAuth;
 const [t,p,tm,m,st,a,b,ch,soloFixtures]=await Promise.all([
   db.from("tournaments").select("*").order("created_at",{ascending:false}),
   db.from("profiles").select("id,display_name,efootball_id,device,club_name,role,avatar_url,is_active").eq("is_active",true),
@@ -2776,16 +2777,25 @@ async function loadMyProfileRequests(){
 function ensurePlayerApprovalPanel(){
  if(!["admin","sub_admin"].includes(String(role).toLowerCase()))return;
  const area=$("adminProfileApprovalMount");if(!area)return;
- if(!$("playerApprovalPanel"))area.insertAdjacentHTML("beforeend",'<div class="card" id="playerApprovalPanel" style="margin-bottom:15px"><div class="head"><h3>Player Registration & Profile Approval</h3><span class="pill gold">Admin & Sub Admin</span></div><p class="muted">Player-এর Profile Edit Request অনুমোদন বা বাতিল করুন। প্রয়োজন হলে Player-কে Remove করুন।</p><div id="profileEditRequestList" class="list"></div><div class="head"><h3>Registered Players</h3></div><div id="adminRegisteredPlayers" class="list"></div></div>');
+ if(!$("playerApprovalPanel"))area.insertAdjacentHTML("beforeend",'<div class="card" id="playerApprovalPanel" style="margin-bottom:15px"><div class="head"><h3>Player Registration & Profile Approval</h3><span class="pill gold">Admin & Sub Admin</span></div><p class="muted">Player-এর Profile Edit Request অনুমোদন বা বাতিল করুন। প্রয়োজন হলে Player-কে Remove করুন।</p><div id="profileEditRequestList" class="list"></div><div class="head"><h3>All Player Information</h3><span class="pill">Admin Only</span></div><p class="muted">সব Registered Player-এর নাম, ছবি, Gmail, eFootball ID, Device, Club, Role ও Account Status এখানে দেখা যাবে।</p><input id="adminPlayerSearch" oninput="renderAdminPlayerDirectory()" placeholder="নাম, Gmail, eFootball ID, Device বা Club দিয়ে খুঁজুন"><div id="adminRegisteredPlayers" class="list"></div></div>');
  loadProfileApprovalPanel();
 }
+
 async function loadProfileApprovalPanel(){
  if(!["admin","sub_admin"].includes(String(role).toLowerCase()))return;
  const reqBox=$("profileEditRequestList"),playerBox=$("adminRegisteredPlayers");if(!reqBox||!playerBox)return;
  const {data:requests,error}=await db.from("profile_edit_requests").select("*").eq("status","pending").order("created_at",{ascending:true});
  if(error)reqBox.innerHTML='<div class="notice error">'+esc(error.message)+'</div>';
- else reqBox.innerHTML=(requests||[]).map(r=>{const p=players.find(x=>String(x.id)===String(r.player_id))||{},d=r.requested_data||{};return '<div class="item"><div class="grow"><b>'+esc(p.display_name||d.display_name||"Player")+'</b><small>Name: '+esc(d.display_name||"—")+' · Device: '+esc(d.device||"—")+' · User ID: '+esc(d.efootball_id||"—")+' · Club: '+esc(d.club_name||"—")+'</small></div><button class="btn green" onclick="reviewProfileRequest(\''+r.id+'\',true)">Approve</button><button class="btn light" onclick="reviewProfileRequest(\''+r.id+'\',false)">Reject</button></div>';}).join("")||'<div class="empty">কোনো Pending Profile Request নেই।</div>';
- playerBox.innerHTML=players.map(p=>'<div class="item">'+(p.avatar_url?'<img src="'+esc(p.avatar_url)+'" style="width:42px;height:42px;object-fit:cover;border-radius:50%">':'<div class="avatar">👤</div>')+'<div class="grow"><b>'+esc(p.display_name||"Player")+'</b><small>'+esc(p.efootball_id||"")+' · '+esc(p.club_name||"")+'</small></div><button class="btn danger" onclick="removeRegisteredPlayer(\''+p.id+'\')">Remove</button></div>').join("")||'<div class="empty">কোনো Active Player নেই।</div>';
+ else reqBox.innerHTML=(requests||[]).map(r=>{const p=players.find(x=>String(x.id)===String(r.player_id))||{},d=r.requested_data||{};return '<div class="item"><div class="grow"><b>'+esc(p.display_name||d.display_name||"Player")+'</b><small>Name: '+esc(d.display_name||"—")+' · Device: '+esc(d.device||"—")+' · User ID: '+esc(d.efootball_id||"—")+' · Club: '+esc(d.club_name||"—")+'</small></div><button class="btn green" onclick="reviewProfileRequest(&quot;'+r.id+'&quot;,true)">Approve</button><button class="btn light" onclick="reviewProfileRequest(&quot;'+r.id+'&quot;,false)">Reject</button></div>';}).join("")||'<div class="empty">কোনো Pending Profile Request নেই।</div>';
+ const {data:directory,error:directoryError}=await db.rpc("aos_admin_player_directory");
+ if(directoryError){playerBox.innerHTML='<div class="notice error">Player directory load হয়নি: '+esc(directoryError.message)+'</div>';return;}
+ adminPlayerDirectory=directory||[];renderAdminPlayerDirectory();
+}
+function renderAdminPlayerDirectory(){
+ const box=$("adminRegisteredPlayers");if(!box)return;
+ const q=String($("adminPlayerSearch")?.value||"").trim().toLowerCase();
+ const list=adminPlayerDirectory.filter(p=>[p.display_name,p.efootball_id,p.device,p.club_name,p.role,p.email].some(v=>String(v||"").toLowerCase().includes(q)));
+ box.innerHTML=list.map(p=>'<article class="item admin-player-row">'+(p.avatar_url?'<img src="'+esc(p.avatar_url)+'" alt="Player photo" style="width:58px;height:58px;object-fit:cover;border-radius:50%;border:2px solid #b7d93a">':'<div class="avatar">👤</div>')+'<div class="grow"><b>'+esc(p.display_name||"Player")+'</b><small>Gmail: '+esc(p.email||"Not available")+' · eFootball ID: '+esc(p.efootball_id||"—")+' · Device: '+esc(p.device||"—")+' · Club: '+esc(p.club_name||"—")+'</small><small>Role: '+esc(p.role||"player")+' · Status: '+(p.is_active?'Active':'Inactive')+' · Joined: '+(p.created_at?new Date(p.created_at).toLocaleDateString():"—")+'</small></div>'+(p.is_active?'<button class="btn danger" onclick="removeRegisteredPlayer(&quot;'+p.id+'&quot;)">Deactivate</button>':'<button class="btn green" onclick="restoreRegisteredPlayer(&quot;'+p.id+'&quot;)">Activate</button>')+'</article>').join("")||'<div class="empty">কোনো Player পাওয়া যায়নি।</div>';
 }
 async function reviewProfileRequest(id,approve){
  if(!requireAdmin())return;
@@ -2801,6 +2811,7 @@ async function reviewProfileRequest(id,approve){
  if(reviewError)return msg(reviewError.message,"error");
  msg(approve?"Profile Edit অনুমোদন হয়েছে।":"Profile Edit Request বাতিল হয়েছে।","success");await loadAll();
 }
+async function restoreRegisteredPlayer(id){if(!requireAdmin())return;const {error}=await db.from("profiles").update({is_active:true}).eq("id",id);if(error)return msg("Player Activate হয়নি: "+error.message,"error");msg("Player আবার Active করা হয়েছে।","success");await loadAll();}
 async function removeRegisteredPlayer(id){
  if(!requireAdmin())return;
  if(!confirm("এই Player-কে Website থেকে Remove করতে চাও?"))return;
