@@ -176,7 +176,38 @@ async function sendEmailVerification(){
  if(error)return msg("Verification Email পাঠানো যায়নি: "+error.message,"error");
  msg("Verification Link পাঠানো হয়েছে। Gmail Inbox/Spam দেখে Link-এ ক্লিক করুন।","success");
 }
-async function doAuth(mode){if(!db)return msg("আগে config.js-এ Supabase URL ও anon key বসান।","error");const email=$("authEmail").value.trim(),password=$("authPass").value;if(!email||!password)return msg("Email ও Password দিন।","error");const r=mode==="login"?await db.auth.signInWithPassword({email,password}):await db.auth.signUp({email,password});if(r.error)return msg(r.error.message,"error");if(mode==="signup"&&!r.data.session){msg("Account তৈরি হয়েছে, কিন্তু Supabase এখনো Verification ছাড়া Login অনুমতি দিচ্ছে না। Auth settings-এ Allow unverified email sign-in চালু করতে হবে।","success");return}session=r.data.session;closeAuth();await loadAll();msg(mode==="signup"?"Account তৈরি হয়েছে। Email এখনই Verify না করলেও ব্যবহার করতে পারবে; পরে My Dashboard থেকে Verify করতে পারবে।":"সফলভাবে Login হয়েছে।","success")}
+async function doAuth(mode){
+ if(!db)return msg("Supabase সংযুক্ত নয়। কিছুক্ষণ পর আবার চেষ্টা করুন।","error");
+ const email=$("authEmail").value.trim(),password=$("authPass").value;
+ if(!email||!password)return msg("Email ও Password দিন।","error");
+ let r;
+ try{
+  r=mode==="login"
+   ?await db.auth.signInWithPassword({email,password})
+   :await db.auth.signUp({email,password});
+ }catch(error){
+  console.error("Authentication request failed:",error);
+  return msg(/fetch|network|connection/i.test(error?.message||"")
+   ?"Supabase-এর সঙ্গে সংযোগ করা যাচ্ছে না। Internet ও Project Status পরীক্ষা করে আবার চেষ্টা করুন।"
+   :"Login request সম্পন্ন হয়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।","error");
+ }
+ if(r.error)return msg(r.error.message,"error");
+ if(mode==="signup"&&!r.data.session){
+  msg("Account তৈরি হয়েছে, কিন্তু Email Verification সম্পন্ন না হওয়া পর্যন্ত Login করা যাবে না।","success");
+  return;
+ }
+ session=r.data.session;
+ closeAuth();
+ try{
+  await loadAll();
+ }catch(error){
+  console.error("Post-auth data loading failed:",error);
+  return msg("Login সফল হয়েছে, কিন্তু কিছু Website Data লোড হয়নি। পেজ Reload করে দেখুন।","error");
+ }
+ msg(mode==="signup"
+  ?"Account তৈরি হয়েছে। Email এখনই Verify না করলেও ব্যবহার করতে পারবে; পরে My Dashboard থেকে Verify করতে পারবে।"
+  :"সফলভাবে Login হয়েছে।","success");
+}
 async function logout(){await leaveAuctionVoice();await db.auth.signOut();session=null;me=null;role="player";await loadAll()}
 async function init(){if(!ready){msg("Supabase এখনো সংযুক্ত নয়। ZIP-এর SETUP_GUIDE.md অনুসরণ করে config.js তৈরি করুন।");return}const {data}=await db.auth.getSession();session=data.session;db.auth.onAuthStateChange((event,s)=>{session=s;if(event==="PASSWORD_RECOVERY"){setTimeout(()=>{openAuth();showAuthView("resetPassword")},0)}setTimeout(loadAll,0)});await loadAll();setupAuctionRealtime()}
 function renderHeaderAccount(){const box=$("userLabel");if(!box)return;if(!me){box.innerHTML="<span class=\"header-guest-avatar\">👤</span><span class=\"header-user-name\">Guest</span>";return;}const name=currentProfile?.display_name||"AOS Player",photo=currentProfile?.avatar_url;box.innerHTML=(photo?"<img class=\"header-user-photo\" src=\""+esc(photo)+"\" alt=\"Profile photo\">":"<span class=\"header-guest-avatar\">"+esc(name.trim().charAt(0).toUpperCase())+"</span>")+"<span class=\"header-user-name\">"+esc(name)+"</span>";}
