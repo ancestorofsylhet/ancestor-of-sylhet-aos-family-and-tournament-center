@@ -1,0 +1,14 @@
+name = "aos-tournament-api"
+main = "src/index.js"
+compatibility_date = "2026-12-29"
+
+# After creating the D1 database, replace the placeholder with its real ID.
+[[d1_databases]]
+binding = "DB"
+database_name = "aos-tournament-center"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+# After creating the R2 bucket, enable this binding.
+[[r2_buckets]]
+binding = "ASSETS"
+bucket_name = "aos-tournament-assets"
