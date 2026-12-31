@@ -942,17 +942,63 @@ function renderAuctionControlPanel(){
  renderAuctionMatchCenter();renderAuctionChat();startAuctionCallTicker();
 }
 
+async function loadAuctionCardImage(url){
+ if(!url)return null;
+ return new Promise(resolve=>{
+  const img=new Image();img.crossOrigin="anonymous";
+  img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src=url;
+ });
+}
+async function downloadAuctionRegistrationCard(registration,profile,tournament){
+ const canvas=document.createElement("canvas");canvas.width=1200;canvas.height=760;
+ const ctx=canvas.getContext("2d");
+ const bg=ctx.createLinearGradient(0,0,1200,760);bg.addColorStop(0,"#123d29");bg.addColorStop(1,"#765037");
+ ctx.fillStyle=bg;ctx.fillRect(0,0,1200,760);
+ ctx.strokeStyle="#e2bd59";ctx.lineWidth=8;ctx.strokeRect(25,25,1150,710);
+ ctx.strokeStyle="#ffffff35";ctx.lineWidth=2;ctx.strokeRect(43,43,1114,674);
+ const logoUrl=db.storage.from("site-assets").getPublicUrl("branding/aos-logo").data.publicUrl;
+ const [logo,avatar]=await Promise.all([loadAuctionCardImage(logoUrl),loadAuctionCardImage(profile.avatar_url)]);
+ if(logo){const w=130,h=130;ctx.fillStyle="#fff";ctx.beginPath();ctx.roundRect(535,65,w,h,22);ctx.fill();ctx.save();ctx.beginPath();ctx.roundRect(542,72,w-14,h-14,16);ctx.clip();ctx.drawImage(logo,542,72,w-14,h-14);ctx.restore();}
+ else{ctx.fillStyle="#e9ce7b";ctx.font="bold 48px Arial";ctx.textAlign="center";ctx.fillText("AOS",600,145);}
+ ctx.textAlign="center";ctx.fillStyle="#f2d57e";ctx.font="bold 25px Arial";ctx.fillText("ANCESTOR OF SYLHET",600,235);
+ ctx.fillStyle="#fff";ctx.font="bold 42px Arial";ctx.fillText("AUCTION PLAYER REGISTRATION",600,295);
+ ctx.fillStyle="#e5eddf";ctx.font="24px Arial";ctx.fillText(tournament?.name||"AOS Auction Tournament",600,340);
+ ctx.fillStyle="#f7e7b3";ctx.font="bold 20px Arial";ctx.fillText("OFFICIAL REGISTRATION CARD",600,385);
+ ctx.fillStyle="#fff";ctx.fillRect(85,420,1030,245);
+ if(avatar){ctx.save();ctx.beginPath();ctx.roundRect(120,445,190,190,18);ctx.clip();ctx.drawImage(avatar,120,445,190,190);ctx.restore();}
+ else{ctx.fillStyle="#e8efe7";ctx.beginPath();ctx.roundRect(120,445,190,190,18);ctx.fill();ctx.fillStyle="#245638";ctx.font="bold 74px Arial";ctx.textAlign="center";ctx.fillText((profile.display_name||"P").trim().charAt(0).toUpperCase(),215,565);}
+ ctx.textAlign="left";ctx.fillStyle="#174b32";ctx.font="bold 30px Arial";ctx.fillText(String(profile.display_name||"AOS Player").slice(0,32),350,485);
+ ctx.font="22px Arial";ctx.fillStyle="#4b554b";
+ ctx.fillText("eFootball ID: "+String(profile.efootball_id||"Not provided").slice(0,35),350,535);
+ ctx.fillText("Device: "+String(profile.device||"Not provided").slice(0,35),350,575);
+ ctx.fillText("Club: "+String(profile.club_name||"Not provided").slice(0,35),350,615);
+ ctx.textAlign="center";ctx.fillStyle="#ffe8a2";ctx.font="bold 22px Arial";ctx.fillText("REGISTRATION SUBMITTED • AWAITING ADMIN APPROVAL",600,700);
+ ctx.fillStyle="#fff";ctx.font="15px Arial";ctx.fillText("Registration ID: "+registration.id+"  |  "+new Date(registration.created_at||Date.now()).toLocaleDateString(),600,730);
+ return new Promise((resolve,reject)=>canvas.toBlob(blob=>{
+  if(!blob)return reject(new Error("Card image তৈরি করা যায়নি।"));
+  const url=URL.createObjectURL(blob),a=document.createElement("a");
+  a.href=url;a.download="AOS-Auction-Registration-"+String(profile.display_name||"Player").trim().replace(/[^a-z0-9_-]/gi,"-")+".png";
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);resolve(true);
+ },"image/png"));
+}
 async function registerAuctionTournamentPlayer(){
  if(!me)return openAuth();
  if(!auctionTournamentId)return msg("আগে Auction Tournament নির্বাচন করুন।","error");
  const profile=players.find(p=>String(p.id)===String(me.id));
  if(!profile)return msg("আগে Player Profile Registration সম্পন্ন করুন।","error");
- const exists=await db.from("tournament_participants").select("id,status").eq("tournament_id",auctionTournamentId).eq("profile_id",me.id).maybeSingle();
+ const exists=await db.from("tournament_participants").select("id,status,created_at").eq("tournament_id",auctionTournamentId).eq("profile_id",me.id).maybeSingle();
  if(exists.error)return msg("Registration check হয়নি: "+exists.error.message,"error");
  if(exists.data)return msg("এই Auction Tournament-এ তোমার Registration আগে থেকেই আছে: "+exists.data.status,"notice");
- const result=await db.from("tournament_participants").insert({tournament_id:auctionTournamentId,profile_id:me.id,status:"pending"});
+ const result=await db.from("tournament_participants").insert({tournament_id:auctionTournamentId,profile_id:me.id,status:"pending"}).select("id,status,created_at").single();
  if(result.error)return msg("Registration Submit হয়নি: "+result.error.message,"error");
- msg("Auction Arena Registration জমা হয়েছে। Admin Approve করলে নাম Auction Bid Player Pool-এ স্বয়ংক্রিয়ভাবে যুক্ত হবে।","success");
+ const tournament=tournaments.find(t=>String(t.id)===String(auctionTournamentId));
+ try{
+  await downloadAuctionRegistrationCard(result.data,profile,tournament);
+  msg("Registration Card Download হয়েছে। আবেদন Admin Review-তে পাঠানো হয়েছে; Approve না হওয়া পর্যন্ত Bid Pool-এ যাবে না।","success");
+ }catch(error){
+  console.error("Auction registration card:",error);
+  msg("Registration জমা হয়েছে, কিন্তু Card Download হয়নি। আবার চেষ্টা করুন।","error");
+ }
  await renderAuctionRegistrationPanel();
 }
 async function reviewAuctionTournamentRegistration(id,nextStatus){
