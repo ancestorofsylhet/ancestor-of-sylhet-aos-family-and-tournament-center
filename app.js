@@ -452,16 +452,17 @@ async function downloadTournamentRegistrationCard(id){
  const photoUrl=r.photo_path?db.storage.from("avatars").getPublicUrl(r.photo_path).data.publicUrl:null,logoUrl="https://bzjecjlevbcrjgwkbadi.supabase.co/storage/v1/object/public/site-assets/branding/aos-logo";
  const loadImage=url=>new Promise((resolve,reject)=>{const im=new Image();im.crossOrigin="anonymous";im.onload=()=>resolve(im);im.onerror=()=>reject(new Error("Image load failed"));im.src=url;});
  try{
+  await document.fonts.ready;
   const [photo,logo]=await Promise.all([loadImage(photoUrl),loadImage(logoUrl)]);
   const canvas=document.createElement("canvas");canvas.width=1200;canvas.height=720;const c=canvas.getContext("2d");
   c.fillStyle="#f7f8f3";c.fillRect(0,0,1200,720);c.fillStyle="#174b32";c.fillRect(0,0,1200,145);c.fillStyle="#d5a638";c.fillRect(0,140,1200,7);
-  c.drawImage(logo,42,28,88,88);c.fillStyle="#ffffff";c.font="bold 38px Arial";c.fillText("ANCESTOR OF SYLHET",155,76);c.font="22px Arial";c.fillText("PLAYER TOURNAMENT REGISTRATION",155,112);
+  c.drawImage(logo,42,28,88,88);c.fillStyle="#ffffff";c.font="bold 38px Arial";c.fillText("ANCESTOR OF SYLHET",155,76);c.font="22px 'Noto Sans Bengali', Arial";c.fillText("PLAYER TOURNAMENT REGISTRATION",155,112);
   c.fillStyle="#ffffff";c.fillRect(65,185,340,440);c.strokeStyle="#d5a638";c.lineWidth=6;c.strokeRect(65,185,340,440);
   const ratio=Math.max(340/photo.width,440/photo.height),sw=340/ratio,sh=440/ratio,sx=(photo.width-sw)/2,sy=(photo.height-sh)/2;c.drawImage(photo,sx,sy,sw,sh,65,185,340,440);
-  c.fillStyle="#30251d";c.font="bold 34px Arial";c.fillText(String(r.player_name||"AOS Player").slice(0,28),455,245);c.font="bold 22px Arial";c.fillStyle="#795238";c.fillText("TOURNAMENT",455,310);
-  c.fillStyle="#30251d";c.font="bold 30px Arial";c.fillText(String(r.tournament?.name||"Tournament").slice(0,34),455,355);c.font="22px Arial";c.fillStyle="#5f6257";
+  c.fillStyle="#30251d";c.font="bold 34px 'Noto Sans Bengali', Arial";c.fillText(String(r.player_name||"AOS Player").slice(0,28),455,245);c.font="bold 22px 'Noto Sans Bengali', Arial";c.fillStyle="#795238";c.fillText("TOURNAMENT",455,310);
+  c.fillStyle="#30251d";c.font="bold 30px 'Noto Sans Bengali', Arial";c.fillText(String(r.tournament?.name||"Tournament").slice(0,34),455,355);c.font="22px Arial";c.fillStyle="#5f6257";
   c.fillText("Season: "+String(r.tournament?.season||"—"),455,405);c.fillText("eFootball ID: "+String(r.efootball_id||"—").slice(0,28),455,455);c.fillText("Device: "+String(r.device||"—").slice(0,28),455,505);c.fillText("Club: "+String(r.club_name||"—").slice(0,28),455,555);
-  c.fillStyle="#174b32";c.fillRect(455,585,340,54);c.fillStyle="#ffffff";c.font="bold 22px Arial";c.fillText(String(r.status||"pending").toUpperCase(),475,620);c.fillStyle="#795238";c.font="bold 20px Arial";c.fillText("PLAY TOGETHER. GROW TOGETHER.",455,680);
+  c.fillStyle="#174b32";c.fillRect(455,585,340,54);c.fillStyle="#ffffff";c.font="bold 22px Arial";c.fillText(String(r.status||"pending").toUpperCase(),475,620);c.fillStyle="#795238";c.font="bold 20px 'Noto Sans Bengali', Arial";c.fillText("PLAY TOGETHER. GROW TOGETHER.",455,680);
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));if(!blob)throw new Error("Card image export failed");
   const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="AOS-"+String(r.tournament?.season||"Tournament").replace(/[^a-z0-9-]/gi,"-")+"-Registration-Card.png";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
  }catch(e){msg("Card তৈরি হয়নি। ছবি ও Logo লোড হচ্ছে কি না পরীক্ষা করুন।","error");}
@@ -482,7 +483,7 @@ async function approveTournamentRegistration(id){
  const upd=await db.from("tournament_participants").update({status:"approved"}).eq("id",id).eq("status","pending");
  if(upd.error)return msg("Approval হয়নি: "+upd.error.message,"error");
  if(String(r.tournament?.type||"").trim().toLowerCase()==="auction"){
-  const exists=await db.from("auction_players").select("id").eq("profile_id",r.profile_id).eq("tournament_id",r.tournament_id).maybeSingle();
+  const exists=await db.from("auction_players").select("id").eq("profile_id",r.profile_id).eq("tournament_id",r.tournament_id).limit(1).maybeSingle();
   if(exists.error)return msg("Registration Approved, কিন্তু Auction Pool check হয়নি: "+exists.error.message,"error");
   if(!exists.data){
    const add=await db.from("auction_players").insert({profile_id:r.profile_id,tournament_id:r.tournament_id,base_price:0,status:"available",registration_source:"player_registration",registration_photo_path:r.photo_path});
