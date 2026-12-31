@@ -867,9 +867,10 @@ async function loadAuctionTeams(tournamentId, shouldRender=true) {
   } else {
     auctionTeams = (data || []).map(row => row.team).filter(team => team && team.id);
   }
-  await loadAuctionArenaData(tournamentId);
-  await loadAuctionPlayerFixtures(tournamentId);
-  if(auctionArenaTab==="approvedPlayers")await loadAuctionApprovedPlayers(tournamentId);
+  // Independent panels load in parallel so the approved list is not delayed.
+  const loads=[loadAuctionArenaData(tournamentId),loadAuctionPlayerFixtures(tournamentId)];
+  if(auctionArenaTab==="approvedPlayers")loads.push(loadAuctionApprovedPlayers(tournamentId));
+  await Promise.all(loads);
   if (shouldRender) render();
 }
 
