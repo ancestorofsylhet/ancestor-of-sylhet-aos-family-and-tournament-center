@@ -224,7 +224,7 @@ const [t,p,tm,m,st,a,b,ch,soloFixtures]=await Promise.all([
   db.from("teams").select("*"),
   db.from("matches").select("*,home:teams!matches_home_team_id_fkey(name,logo_url),away:teams!matches_away_team_id_fkey(name,logo_url)").order("round_no"),
   db.from("standings").select("*,team:teams(name)").order("points",{ascending:false}),
-  db.from("auction_players").select("*,profile:profiles(display_name,efootball_id,device,avatar_url,is_active),team:teams(id,name)").order("created_at",{ascending:false}),
+  db.from("auction_players").select("*,profile:profiles(display_name,efootball_id,device,club_name,avatar_url,is_active),team:teams(id,name)").order("created_at",{ascending:false}),
   db.from("auction_bids").select("*,team:teams(name)").order("created_at",{ascending:false}),
   db.from("champions").select("*").order("created_at",{ascending:false}),
   db.from("auction_player_fixtures").select("*").order("round_no",{ascending:true}).order("created_at",{ascending:true})
@@ -713,6 +713,19 @@ function setupAuctionArenaTournamentSelect() {
   }
   tabs.querySelectorAll("button").forEach(b=>b.classList.toggle("active",b.dataset.tab===auctionArenaTab));
 }
+function speakAuctionAnnouncement(message){
+  if(!("speechSynthesis" in window)||!message)return;
+  try{
+    window.speechSynthesis.cancel();
+    const utterance=new SpeechSynthesisUtterance(String(message));
+    utterance.lang="en-US";
+    utterance.rate=0.92;
+    utterance.pitch=1;
+    window.speechSynthesis.speak(utterance);
+  }catch(e){console.warn("Auction voice announcement:",e);}
+}
+let auctionLastCallSpokenSecond=null;
+
 async function loadAuctionArenaData(tournamentId) {
   if (!tournamentId) return;
   const [settings,teamSettings,room,chat] = await Promise.all([
@@ -726,14 +739,20 @@ async function loadAuctionArenaData(tournamentId) {
   auctionRoom = room.data || null;
   if(auctionRoom?.room_status==="live"){
     const stage=Number(auctionRoom.call_stage||0);
-    const announcement=["","One","Two","Three","Last Call"][stage]||"";
     const stateKey=[tournamentId,auctionRoom.current_player_id,stage].join(":");
-    if(announcement&&stateKey!==auctionLastAnnouncedState){
+    if(stage===0&&stateKey!==auctionLastAnnouncedState){
       auctionLastAnnouncedState=stateKey;
-      if("speechSynthesis" in window){
-        try{window.speechSynthesis.cancel();const voiceLine=new SpeechSynthesisUtterance(announcement);voiceLine.lang="en-US";voiceLine.rate=0.9;window.speechSynthesis.speak(voiceLine);}catch(e){}
-      }
-    }else if(!announcement){auctionLastAnnouncedState=stateKey;}
+      const lot=auctionPlayers.find(p=>String(p.id)===String(auctionRoom.current_player_id));
+      const profile=lot?.profile||{};
+      speakAuctionAnnouncement("Now on the auction: "+(profile.display_name||"Player")+". Club: "+(profile.club_name||"Ancestor of Sylhet")+". EFootball ID: "+(profile.efootball_id||"not provided")+". Device: "+(profile.device||"not provided")+". Bidding starts now.");
+    }else if(stage>=1&&stage<=3&&stateKey!==auctionLastAnnouncedState){
+      auctionLastAnnouncedState=stateKey;
+      speakAuctionAnnouncement(stage===1?"Going once.":stage===2?"Going twice.":"Third call.");
+    }else if(stage===4&&stateKey!==auctionLastAnnouncedState){
+      auctionLastAnnouncedState=stateKey;
+      speakAuctionAnnouncement("Last call. Ten seconds remaining.");
+      auctionLastCallSpokenSecond=10;
+    }
   }
   auctionChatMessages = (chat.data || []).reverse();
   if (settings.error) console.warn("Auction settings:",settings.error.message);
@@ -831,10 +850,16 @@ async function advanceAuctionCall() {
     if(error)console.warn("Auction auto call:",error.message);
     else if(Number(data)===5||Number(data)===6){
       const sold=Number(data)===5;
+      const finishedPlayer=auctionPlayers.find(p=>String(p.id)===String(auctionRoom?.current_player_id));
+      const finishedName=finishedPlayer?.profile?.display_name||"Player";
       await loadAll();
       if(auctionTournamentId)await loadAuctionTeams(auctionTournamentId,false);
+      const updatedPlayer=auctionPlayers.find(p=>String(p.id)===String(finishedPlayer?.id));
+      const soldTeam=updatedPlayer?.team?.name||auctionTeams.find(t=>String(t.id)===String(updatedPlayer?.team_id))?.name||"winning team";
+      speakAuctionAnnouncement(sold?"Sold! "+finishedName+" is sold to "+soldTeam+".":"Unsold! "+finishedName+" remains unsold.");
+      auctionLastAnnouncedState="";
       render();
-      msg(sold?"⏱️ Last Call শেষ! সর্বশেষ সর্বোচ্চ Bid করা Team-এর কাছে Player Automatic SOLD হয়েছে।":"⏱️ Last Call শেষ! কোনো বৈধ Bid না থাকায় Player UNSOLD হয়েছে।",sold?"success":"notice");
+      msg(sold?"⏱️ Last Call শেষ! "+finishedName+" SOLD হয়েছে — "+soldTeam+".":"⏱️ Last Call শেষ! "+finishedName+" UNSOLD হয়েছে।",sold?"success":"notice");
     }else if(Number(data)>=0){await loadAuctionArenaData(auctionTournamentId);render();}
   } finally { auctionCallAdvancing=false; }
 }
@@ -847,7 +872,11 @@ function startAuctionCallTicker() {
       const left=Math.max(0,Math.ceil((new Date(auctionRoom.call_deadline).getTime()-Date.now())/1000));
       const timer=$("auctionLastCallCountdown");
       if(timer)timer.textContent=String(left);
-    }
+      if(left>0&&left<=10&&left!==auctionLastCallSpokenSecond){
+        auctionLastCallSpokenSecond=left;
+        speakAuctionAnnouncement(String(left));
+      }
+    }else{auctionLastCallSpokenSecond=null;}
     advanceAuctionCall();
   };
   tick();
