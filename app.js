@@ -1177,10 +1177,28 @@ async function loadAuctionApprovedPlayers(tournamentId){
  const box=$("auctionApprovedPlayersPanel");if(!box)return;
  if(!tournamentId){box.innerHTML='<div class="empty">প্রথমে Auction Tournament নির্বাচন করুন।</div>';return;}
  box.innerHTML='<div class="empty">Approved Player List লোড হচ্ছে...</div>';
- const {data,error}=await db.from("tournament_participants").select("id,profile_id,player_name,efootball_id,device,club_name,photo_path,created_at,profile:profiles(display_name,efootball_id,device,club_name,avatar_url,is_active)").eq("tournament_id",tournamentId).eq("status","approved").order("created_at",{ascending:true});
- if(error){box.innerHTML='<div class="notice error">তালিকা লোড হয়নি: '+esc(error.message)+'</div>';return;}
- // Every approved participant is listed, including guests and team officials.
- auctionApprovedRegistrations=(data||[]);renderAuctionApprovedPlayers();
+ try{
+  // Fetch registrations first without an embedded profile join, so a PostgREST
+  // relationship/schema-cache issue cannot hide the entire approved list.
+  const {data,error}=await db.from("tournament_participants")
+   .select("id,profile_id,player_name,efootball_id,device,club_name,photo_path,created_at")
+   .eq("tournament_id",tournamentId).eq("status","approved").order("created_at",{ascending:true});
+  if(error)throw error;
+  const rows=data||[];
+  const profileIds=[...new Set(rows.map(x=>x.profile_id).filter(Boolean))];
+  let profileMap={};
+  if(profileIds.length){
+   const {data:profiles,error:profileError}=await db.from("profiles")
+    .select("id,display_name,efootball_id,device,club_name,avatar_url,is_active").in("id",profileIds);
+   if(profileError)console.warn("Approved player profile details unavailable:",profileError.message);
+   else profileMap=Object.fromEntries((profiles||[]).map(p=>[String(p.id),p]));
+  }
+  auctionApprovedRegistrations=rows.map(p=>({...p,profile:p.profile_id?profileMap[String(p.profile_id)]||null:null}));
+  renderAuctionApprovedPlayers();
+ }catch(error){
+  console.error("Approved Players Load Error:",error);
+  box.innerHTML='<div class="notice error">Approved Player List লোড হয়নি: '+esc(error.message||String(error))+' <button class="btn light" onclick="loadAuctionApprovedPlayers(auctionTournamentId)">আবার চেষ্টা করুন</button></div>';
+ }
 }
 async function editGuestTournamentParticipant(id){
  if(!requireAuctionAdmin())return;
