@@ -1182,7 +1182,7 @@ async function loadAuctionApprovedPlayers(tournamentId){
  auctionApprovedRegistrations=(data||[]);renderAuctionApprovedPlayers();
 }
 async function editGuestTournamentParticipant(id){
- if(!requireAdmin())return;
+ if(!requireAuctionAdmin())return;
  const p=auctionApprovedRegistrations.find(x=>String(x.id)===String(id));
  if(!p||p.profile_id)return msg("শুধু Guest Registration এখানে Edit করা যাবে।","error");
  const name=prompt("Player Name",p.player_name||"");if(name===null)return;
@@ -1196,7 +1196,7 @@ async function editGuestTournamentParticipant(id){
  msg("Guest Player-এর তথ্য Update হয়েছে।","success");
 }
 async function changeGuestTournamentPhoto(id){
- if(!requireAdmin())return;
+ if(!requireAuctionAdmin())return;
  const p=auctionApprovedRegistrations.find(x=>String(x.id)===String(id));
  if(!p||p.profile_id)return msg("শুধু Guest Registration-এর Photo পরিবর্তন করা যাবে।","error");
  const input=document.createElement("input");input.type="file";input.accept="image/jpeg,image/png,image/webp";
@@ -1217,7 +1217,7 @@ async function changeGuestTournamentPhoto(id){
 function renderAuctionApprovedPlayers(){
  const box=$("auctionApprovedPlayersPanel");if(!box)return;
  const selected=tournaments.find(t=>String(t.id)===String(auctionTournamentId));
- const canEdit=["admin","sub_admin","moderator"].includes(String(role).toLowerCase());
+ const canEdit=["admin","sub_admin"].includes(String(role).toLowerCase());
  const rows=auctionApprovedRegistrations.map((p,i)=>{
   const photo=p.photo_path?db.storage.from("avatars").getPublicUrl(p.photo_path).data?.publicUrl:(p.profile?.avatar_url||"");
   const detail=(label,value)=>'<small>'+label+': '+esc(value||"—")+'</small>';
