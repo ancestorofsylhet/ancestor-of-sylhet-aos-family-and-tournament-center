@@ -1012,14 +1012,14 @@ async function loadAuctionApprovedPlayers(tournamentId){
  const box=$("auctionApprovedPlayersPanel");if(!box)return;
  if(!tournamentId){box.innerHTML='<div class="empty">প্রথমে Auction Tournament নির্বাচন করুন।</div>';return;}
  box.innerHTML='<div class="empty">Approved Player List লোড হচ্ছে...</div>';
- const {data,error}=await db.from("tournament_participants").select("id,player_name,created_at").eq("tournament_id",tournamentId).eq("status","approved").order("created_at",{ascending:true});
+ const {data,error}=await db.from("tournament_participants").select("id,player_name,photo_path,created_at").eq("tournament_id",tournamentId).eq("status","approved").order("created_at",{ascending:true});
  if(error){box.innerHTML='<div class="notice error">তালিকা লোড হয়নি: '+esc(error.message)+'</div>';return;}
  auctionApprovedRegistrations=data||[];renderAuctionApprovedPlayers();
 }
 function renderAuctionApprovedPlayers(){
  const box=$("auctionApprovedPlayersPanel");if(!box)return;
  const selected=tournaments.find(t=>String(t.id)===String(auctionTournamentId));
- const rows=auctionApprovedRegistrations.map((p,i)=>'<div class="item" style="padding:13px;align-items:center"><span class="pill gold">#'+(i+1)+'</span><div class="grow"><b>'+esc(p.player_name||"AOS Player")+'</b></div><span class="pill" style="color:#176b3a">APPROVED</span></div>').join("");
+ const rows=auctionApprovedRegistrations.map((p,i)=>{const photo=p.photo_path?db.storage.from("avatars").getPublicUrl(p.photo_path).data?.publicUrl:"";return '<div class="item" style="padding:13px;align-items:center;gap:14px"><span class="pill gold">#'+(i+1)+'</span>'+(photo?'<img src="'+esc(photo)+'" alt="'+esc(p.player_name||"Player")+'" loading="lazy" style="width:76px;height:76px;flex:0 0 76px;object-fit:cover;border-radius:14px;border:2px solid #c9a44c;background:#fff">':'<div class="avatar" style="width:76px;height:76px;flex:0 0 76px;border-radius:14px;display:grid;place-items:center">👤</div>')+'<div class="grow"><b>'+esc(p.player_name||"AOS Player")+'</b><small class="muted">Auction Registration Photo</small></div><span class="pill" style="color:#176b3a">APPROVED</span></div>';}).join("");
  box.innerHTML='<div class="head" style="margin:0 0 12px"><div><h3>✅ Approved Auction Players</h3><p class="muted">'+esc(selected?.name||"Auction Tournament")+'</p></div><div><span class="pill gold">'+auctionApprovedRegistrations.length+' Players</span> <button class="btn light" onclick="loadAuctionApprovedPlayers(auctionTournamentId)">↻ Refresh</button></div></div><p class="muted">শুধু Admin Approved খেলোয়াড়দের নাম এখানে দেখানো হচ্ছে। এই তালিকা সবাই দেখতে পারবে।</p><div class="list">'+(rows||'<div class="empty">এখনো কোনো Player Approved হয়নি।</div>')+'</div>';
 }function renderAuctionControlPanel(){
  const nav=$("auctionManagementTabs"),panel=$("auctionControlPanel"),setupPanel=$("auctionTeamSetupPanel"),teamsPanel=$("auctionTeamsPublic"),rankingPanel=$("auctionRankingPanel"),liveDashboard=$("auctionLiveDashboard");
