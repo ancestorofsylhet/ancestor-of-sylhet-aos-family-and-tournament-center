@@ -204,7 +204,7 @@ async function doAuth(mode){
  closeAuth();
  try{
   await loadAll();
-  if(mode==="signup")go("profile");
+  if(mode==="signup"||!currentProfile?.display_name||!currentProfile?.efootball_id||!currentProfile?.device)go("profile");
  }catch(error){
   console.error("Post-auth data loading failed:",error);
   try{renderPlayerDashboard();}catch(profileError){console.error("Player dashboard render failed:",profileError);}
