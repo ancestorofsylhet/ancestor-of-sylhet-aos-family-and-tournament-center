@@ -725,6 +725,7 @@ function speakAuctionAnnouncement(message){
   }catch(e){console.warn("Auction voice announcement:",e);}
 }
 let auctionLastCallSpokenSecond=null;
+let auctionLastAnnouncedPlayer="";
 
 async function loadAuctionArenaData(tournamentId) {
   if (!tournamentId) return;
@@ -739,13 +740,16 @@ async function loadAuctionArenaData(tournamentId) {
   auctionRoom = room.data || null;
   if(auctionRoom?.room_status==="live"){
     const stage=Number(auctionRoom.call_stage||0);
-    const stateKey=[tournamentId,auctionRoom.current_player_id,stage].join(":");
-    if(stage===0&&stateKey!==auctionLastAnnouncedState){
-      auctionLastAnnouncedState=stateKey;
+    const playerKey=[tournamentId,auctionRoom.current_player_id].join(":");
+    if(playerKey!==auctionLastAnnouncedPlayer){
+      auctionLastAnnouncedPlayer=playerKey;
       const lot=auctionPlayers.find(p=>String(p.id)===String(auctionRoom.current_player_id));
       const profile=lot?.profile||{};
-      speakAuctionAnnouncement("Now on the auction: "+(profile.display_name||"Player")+". Club: "+(profile.club_name||"Ancestor of Sylhet")+". EFootball ID: "+(profile.efootball_id||"not provided")+". Device: "+(profile.device||"not provided")+". Bidding starts now.");
-    }else if(stage>=1&&stage<=3&&stateKey!==auctionLastAnnouncedState){
+      speakAuctionAnnouncement("Now on the auction: "+(profile.display_name||"Player")+". Club: "+(profile.club_name||"Club not provided")+". Efootball ID: "+(profile.efootball_id||"not provided")+". Device: "+(profile.device||"not provided")+". Bidding starts now.");
+      auctionLastAnnouncedState="";
+    }
+    const stateKey=[tournamentId,auctionRoom.current_player_id,stage].join(":");
+    if(stage>=1&&stage<=3&&stateKey!==auctionLastAnnouncedState){
       auctionLastAnnouncedState=stateKey;
       speakAuctionAnnouncement(stage===1?"Going once.":stage===2?"Going twice.":"Third call.");
     }else if(stage===4&&stateKey!==auctionLastAnnouncedState){
@@ -753,7 +757,7 @@ async function loadAuctionArenaData(tournamentId) {
       speakAuctionAnnouncement("Last call. Ten seconds remaining.");
       auctionLastCallSpokenSecond=10;
     }
-  }
+  }else{auctionLastAnnouncedPlayer="";auctionLastAnnouncedState="";}
   auctionChatMessages = (chat.data || []).reverse();
   if (settings.error) console.warn("Auction settings:",settings.error.message);
   if (teamSettings.error) console.warn("Auction team settings:",teamSettings.error.message);
