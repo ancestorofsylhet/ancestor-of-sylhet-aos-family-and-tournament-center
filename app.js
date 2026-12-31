@@ -686,7 +686,7 @@ function setupAuctionArenaTournamentSelect() {
   const publicPanel=makePanel("auctionTeamsPublic");
   const rankingPanel=makePanel("auctionRankingPanel");
   const matchPanel=makePanel("auctionMatchCenter");
-  const chatPanel=makePanel("auctionChatPanel");const approvedPanel=makePanel("auctionApprovedPlayersPanel");
+  const chatPanel=makePanel("auctionChatPanel");const approvedPanel=makePanel("auctionApprovedPlayersPanel");const lotPanel=makePanel("auctionLiveLotPanel");
   if(!liveDashboard){
     liveDashboard=document.createElement("div");
     liveDashboard.id="auctionLiveDashboard";
@@ -699,6 +699,7 @@ function setupAuctionArenaTournamentSelect() {
     if(el.parentElement!==parent||el.nextElementSibling!==liveDashboard)parent.insertBefore(el,liveDashboard);
   });
   if(list.parentElement!==liveDashboard)liveDashboard.appendChild(list);
+  if(lotPanel.parentElement!==liveDashboard)liveDashboard.appendChild(lotPanel);
   const select=$("auctionArenaTournament");
   const auctionOnly=tournaments.filter(t=>String(t.type||"").toLowerCase().includes("auction"));
   select.innerHTML='<option value="">Select Auction Tournament</option>'+auctionOnly.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+' · '+esc(t.season||"")+'</option>').join("");
@@ -792,7 +793,7 @@ async function configureAuctionTeam(teamId) {
 }
 
 async function startAuctionLot() {
-  if (!requireAdmin()) return;
+  if (!requireAuctionAdmin()) return;
   const playerId=$("auctionLotSelect")?.value;
   if(!playerId)return msg("Auction Player নির্বাচন করুন।","error");
   const {error}=await db.rpc("aos_set_auction_current_player",{p_tournament_id:auctionTournamentId,p_auction_player_id:playerId});
@@ -1067,8 +1068,8 @@ function renderAuctionApprovedPlayers(){
  }).join("");
  box.innerHTML='<div class="head" style="margin:0 0 12px"><div><h3>✅ Approved Auction Players</h3><p class="muted">'+esc(selected?.name||"Auction Tournament")+'</p></div><div><span class="pill gold">'+auctionApprovedRegistrations.length+' Players</span> <button class="btn light" onclick="loadAuctionApprovedPlayers(auctionTournamentId)">↻ Refresh</button></div></div><p class="muted">Player Registration থেকে Admin Approved হওয়া খেলোয়াড়দের সম্পূর্ণ তথ্য এখানে থাকবে। এই তালিকাই Auction Arena-এর Approved Player List।</p><div class="list">'+(rows||'<div class="empty">এখনো কোনো Player Approved হয়নি। Player Registration থেকে আবেদন জমা দিয়ে Admin Approval নিন।</div>')+'</div>';
 }function renderAuctionControlPanel(){
- const nav=$("auctionManagementTabs"),panel=$("auctionControlPanel"),setupPanel=$("auctionTeamSetupPanel"),teamsPanel=$("auctionTeamsPublic"),rankingPanel=$("auctionRankingPanel"),liveDashboard=$("auctionLiveDashboard"),approvedPanel=$("auctionApprovedPlayersPanel"),matchPanel=$("auctionMatchCenter"),chatPanel=$("auctionChatPanel");
- if(!nav||!panel||!setupPanel||!teamsPanel||!rankingPanel||!liveDashboard||!approvedPanel||!matchPanel||!chatPanel)return;
+ const nav=$("auctionManagementTabs"),panel=$("auctionControlPanel"),setupPanel=$("auctionTeamSetupPanel"),teamsPanel=$("auctionTeamsPublic"),rankingPanel=$("auctionRankingPanel"),liveDashboard=$("auctionLiveDashboard"),approvedPanel=$("auctionApprovedPlayersPanel"),matchPanel=$("auctionMatchCenter"),chatPanel=$("auctionChatPanel"),lotPanel=$("auctionLiveLotPanel");
+ if(!nav||!panel||!setupPanel||!teamsPanel||!rankingPanel||!liveDashboard||!approvedPanel||!matchPanel||!chatPanel||!lotPanel)return;
  nav.querySelectorAll("button").forEach(b=>b.classList.toggle("active",b.dataset.tab===auctionArenaTab));
  if(!auctionTournamentId){
   panel.innerHTML='<div class="empty">Auction Tournament নির্বাচন করলে Auction Control Center দেখা যাবে।</div>';
@@ -1085,17 +1086,18 @@ function renderAuctionApprovedPlayers(){
   $("auctionMatchCenter").classList.toggle("hidden",!["playerSquads","draw","liveMatches","results"].includes(auctionArenaTab));
   $("auctionChatPanel").classList.add("hidden");
   liveDashboard.classList.toggle("hidden",auctionArenaTab!=="live");
+  lotPanel.classList.add("hidden");
   renderAuctionChat();return;
  }
- const isAuctionAdmin=["admin","sub_admin"].includes(String(role).toLowerCase()),staff=["admin","moderator","sub_admin"].includes(String(role).toLowerCase());
+ const isAuctionAdmin=["admin","sub_admin"].includes(String(role).toLowerCase());
  const settings=auctionTournamentSettings||{base_price:100,initial_budget:10000,min_increment:100,max_squad_size:10};
- const playerOptions=auctionPlayers.filter(p=>String(p.tournament_id)===String(auctionTournamentId)&&p.status==="available").sort((a,b)=>(a.serial_no||0)-(b.serial_no||0)).map(p=>'<option value="'+p.id+'">'+(p.serial_no?("#"+p.serial_no+" · "):"")+esc(p.profile?.display_name||"Player")+'</option>').join("");
+ const playerOptions=auctionPlayers.filter(p=>String(p.tournament_id)===String(auctionTournamentId)&&["available","unsold"].includes(String(p.status||"").toLowerCase())).sort((a,b)=>(a.serial_no||0)-(b.serial_no||0)).map(p=>'<option value="'+p.id+'">'+(p.serial_no?("#"+p.serial_no+" · "):"")+(p.status==="unsold"?"[UNSOLD] · ":"")+esc(p.profile?.display_name||"Player")+'</option>').join("");
  const profileOptions='<option value="">Not Assigned</option>'+players.map(p=>'<option value="'+p.id+'">'+esc(p.display_name||"Player")+'</option>').join("");
  const teamConfig=auctionTeams.map(t=>{
   const cfg=auctionTeamSettings.find(x=>String(x.team_id)===String(t.id))||{};
   return '<div class="item" style="display:block"><div style="display:flex;align-items:center;gap:10px">'+(t.logo_url?'<img src="'+esc(t.logo_url)+'" style="width:42px;height:42px;object-fit:contain;border-radius:10px">':'<div class="avatar">🏆</div>')+'<div class="grow"><b>'+esc(t.name)+'</b><small>Remaining Budget: '+Number(cfg.budget_remaining??t.budget??0).toLocaleString()+' pts</small></div></div>'+(isAuctionAdmin?'<div class="form" style="margin-top:12px"><div class="field"><label>Team Budget (Virtual Points)</label><input id="auctionBudget-'+t.id+'" type="number" min="0" value="'+Number(cfg.budget_total??settings.initial_budget)+'"></div><div class="field"><label>Captain</label><select id="auctionCaptain-'+t.id+'">'+profileOptions+'</select></div><div class="field"><label>Manager</label><select id="auctionManager-'+t.id+'">'+profileOptions+'</select></div><div class="field"><button class="btn green" onclick="configureAuctionTeam(\''+t.id+'\')">Save Team Access</button></div></div>':'')+'</div>';
  }).join("");
- const controlContent='<div class="head" style="margin:0 0 12px"><h3>Auction Control Center</h3><span class="pill gold">'+(auctionRoom?.room_status||"SETUP").toUpperCase()+'</span></div>'+(isAuctionAdmin?'<div class="card" style="background:#f8fbff;box-shadow:none;margin-bottom:12px"><h3>Tournament Auction Settings · Main Admin</h3><div class="form"><div class="field"><label>Base Price</label><input id="auctionBasePrice" type="number" min="0" value="'+Number(settings.base_price)+'"></div><div class="field"><label>Each Team Budget (Virtual Points)</label><input id="auctionInitialBudget" type="number" min="0" value="'+Number(settings.initial_budget)+'"></div><div class="field"><label>Minimum Bid Increase</label><input id="auctionMinIncrement" type="number" min="1" value="'+Number(settings.min_increment)+'"></div><div class="field"><label>Maximum Squad Size</label><input id="auctionMaxSquad" type="number" min="1" value="'+Number(settings.max_squad_size)+'"></div><div class="field full"><button class="btn green" onclick="saveAuctionTournamentSettings()">Save Auction Settings</button></div></div></div>':'')+'<div class="card" style="background:#f8fbff;box-shadow:none;margin-top:12px"><div class="head" style="margin:0 0 10px"><h3>Live Auction Lot</h3><span class="pill">'+(auctionRoom?.room_status||"Setup")+'</span></div>'+(auctionRoom?.current_player_id?'<p class="muted">Current Lot: '+esc(auctionPlayers.find(p=>String(p.id)===String(auctionRoom.current_player_id))?.profile?.display_name||"Player")+' · Call: '+(["Bidding","1","2","3","Last Call"][auctionRoom.call_stage||0])+'</p>':'<p class="muted">এখনো কোনো Player Live করা হয়নি।</p>')+(staff?'<div class="form"><div class="field"><label>Next Player</label><select id="auctionLotSelect"><option value="">Select Available Player</option>'+playerOptions+'</select></div><div class="field"><label>Room Control</label><button class="btn green" onclick="startAuctionLot()">Start Selected Player</button></div></div>'+(auctionRoom?.room_status==="live"?'<button class="btn light" onclick="setAuctionRoomStatus(\'paused\')">Pause Auction</button>':'')+(auctionRoom?.room_status==="paused"?'<button class="btn green" onclick="setAuctionRoomStatus(\'live\')">Resume Auction</button>':''):'')+'</div>';
+ const controlContent='<div class="head" style="margin:0 0 12px"><h3>Auction Control Center</h3><span class="pill gold">'+(auctionRoom?.room_status||"SETUP").toUpperCase()+'</span></div>'+(isAuctionAdmin?'<div class="card" style="background:#f8fbff;box-shadow:none;margin-bottom:12px"><h3>Tournament Auction Settings · Main Admin</h3><div class="form"><div class="field"><label>Base Price</label><input id="auctionBasePrice" type="number" min="0" value="'+Number(settings.base_price)+'"></div><div class="field"><label>Each Team Budget (Virtual Points)</label><input id="auctionInitialBudget" type="number" min="0" value="'+Number(settings.initial_budget)+'"></div><div class="field"><label>Minimum Bid Increase</label><input id="auctionMinIncrement" type="number" min="1" value="'+Number(settings.min_increment)+'"></div><div class="field"><label>Maximum Squad Size</label><input id="auctionMaxSquad" type="number" min="1" value="'+Number(settings.max_squad_size)+'"></div><div class="field full"><button class="btn green" onclick="saveAuctionTournamentSettings()">Save Auction Settings</button></div></div></div>':'')+'
  const budgetCards=auctionTeams.map(t=>{
   const cfg=auctionTeamSettings.find(x=>String(x.team_id)===String(t.id))||{};
   const squad=auctionPlayers.filter(p=>String(p.tournament_id)===String(auctionTournamentId)&&String(p.team_id)===String(t.id)&&p.status==="sold");
@@ -1104,6 +1106,8 @@ function renderAuctionApprovedPlayers(){
  const budgetRank=[...auctionTeamSettings].sort((a,b)=>Number(b.budget_remaining||0)-Number(a.budget_remaining||0)).map((x,i)=>'<div class="item"><b>#'+(i+1)+'</b><div class="grow"><b>'+esc(x.team?.name||"Team")+'</b><small>Budget remaining</small></div><b>'+Number(x.budget_remaining||0).toLocaleString()+' pts</b></div>').join("");
  const soldRanking=auctionPlayers.filter(p=>String(p.tournament_id)===String(auctionTournamentId)&&p.status==="sold").sort((a,b)=>Number(b.sold_price||0)-Number(a.sold_price||0)).map((p,i)=>{const team=auctionTeams.find(t=>String(t.id)===String(p.team_id));return '<div class="item"><b>#'+(i+1)+'</b>'+(auctionPlayerPhoto(p)?'<img src="'+esc(auctionPlayerPhoto(p))+'" style="width:42px;height:42px;object-fit:cover;border-radius:50%">':'<div class="avatar">👤</div>')+'<div class="grow"><b>'+esc(p.profile?.display_name||"Player")+'</b><small>'+esc(team?.name||"Team")+' · Auction Serial #'+(p.serial_no||"—")+'</small></div><b>'+Number(p.sold_price||0).toLocaleString()+' pts</b></div>';}).join("");
  panel.innerHTML=controlContent;
+ const liveLotContent='<div class="head" style="margin:0 0 10px"><h3>Live Auction Lot</h3><span class="pill">'+(auctionRoom?.room_status||"Setup")+'</span></div>'+(auctionRoom?.current_player_id?'<p class="muted">Current Lot: '+esc(auctionPlayers.find(p=>String(p.id)===String(auctionRoom.current_player_id))?.profile?.display_name||"Player")+' · Call: '+(["Bidding","1","2","3","Last Call"][auctionRoom.call_stage||0])+'</p>':'<p class="muted">এখনো কোনো Player Live করা হয়নি।</p>')+(isAuctionAdmin?'<div class="form"><div class="field"><label>Next Player</label><select id="auctionLotSelect"><option value="">Select Available / Unsold Player</option>'+playerOptions+'</select></div><div class="field"><label>Room Control</label><button class="btn green" onclick="startAuctionLot()">Start Selected Player</button></div></div>'+(auctionRoom?.room_status==="live"?'<button class="btn light" onclick="setAuctionRoomStatus(\'paused\')">Pause Auction</button>':'')+(auctionRoom?.room_status==="paused"?'<button class="btn green" onclick="setAuctionRoomStatus(\'live\')">Resume Auction</button>':''):'<div class="empty">এই Live Auction Lot শুধু Main Admin ও Sub Admin দেখতে পারবেন।</div>');
+ lotPanel.innerHTML=liveLotContent;lotPanel.classList.toggle("hidden",!isAuctionAdmin);
  setupPanel.innerHTML='<div class="head" style="margin:0 0 12px"><h3>Captain / Manager & Team Budget Setup</h3><span class="pill">Admin / Sub Admin</span></div>'+(isAuctionAdmin?'<div class="list">'+(teamConfig||'<div class="empty">আগে Tournament-এ Team যুক্ত করুন।</div>')+'</div>':'<div class="empty">এই সেটিংস শুধু Main Admin ও Sub Admin পরিবর্তন করতে পারবেন।</div>');
  auctionTeams.forEach(t=>{const cfg=auctionTeamSettings.find(x=>String(x.team_id)===String(t.id));const c=$("auctionCaptain-"+t.id),m=$("auctionManager-"+t.id);if(c)c.value=cfg?.captain_id||t.captain_id||"";if(m)m.value=cfg?.manager_id||"";});
  teamsPanel.innerHTML='<div class="head" style="margin:0 0 12px"><h3>Teams, Budgets & Squads</h3><span class="pill">'+auctionTeams.length+' Teams</span></div>'+(budgetCards||'<div class="empty">এই Tournament-এ Team নেই।</div>')+'<div class="head"><h3>Team Budget Ranking</h3></div>'+(budgetRank||'<div class="empty">Team Budget এখনো Configure করা হয়নি।</div>');
