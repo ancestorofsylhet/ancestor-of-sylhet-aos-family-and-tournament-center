@@ -2431,8 +2431,9 @@ async function uploadProfilePhoto(){
   const {error:uploadError}=await db.storage.from("avatars").upload(filePath,file,{cacheControl:"0",upsert:false,contentType:file.type});if(uploadError)throw uploadError;
   const avatarUrl=db.storage.from("avatars").getPublicUrl(filePath).data?.publicUrl;if(!avatarUrl)throw new Error("Photo URL তৈরি হয়নি।");
   const p=players.find(x=>String(x.id)===String(me.id))||{};
-  await submitProfileEditRequest({id:me.id,display_name:p.display_name||"",efootball_id:p.efootball_id||"",device:p.device||"",club_name:p.club_name||"Ancestor of Sylhet",avatar_url:avatarUrl});
-  msg("Photo upload হয়েছে এবং Main Admin-এর approval-এর জন্য পাঠানো হয়েছে। Admin Approve না করা পর্যন্ত আগের Profile Photo-ই দেখা যাবে।","success");await loadMyProfileRequests();
+  const {error:profileError}=await db.from("profiles").update({avatar_url:avatarUrl}).eq("id",me.id);
+  if(profileError)throw profileError;
+  msg("Profile Photo সফলভাবে পরিবর্তন হয়েছে। Admin Approval লাগবে না।","success");await loadAll();
  }catch(error){msg("Photo Upload/Request হয়নি: "+(error?.message||String(error)),"error");}
  finally{if(button){button.disabled=false;button.textContent="Upload Photo";}}
 }
