@@ -981,6 +981,30 @@ async function downloadAuctionRegistrationCard(registration,profile,tournament){
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);resolve(true);
  },"image/png"));
 }
+function downloadAuctionCardFromButton(button){
+ try{
+  const d=button.dataset,canvas=document.createElement("canvas");canvas.width=1200;canvas.height=760;
+  const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Canvas support পাওয়া যায়নি");
+  const bg=ctx.createLinearGradient(0,0,1200,760);bg.addColorStop(0,"#123d29");bg.addColorStop(1,"#765037");
+  ctx.fillStyle=bg;ctx.fillRect(0,0,1200,760);ctx.strokeStyle="#e2bd59";ctx.lineWidth=8;ctx.strokeRect(25,25,1150,710);
+  ctx.textAlign="center";ctx.fillStyle="#e9ce7b";ctx.font="bold 66px Arial";ctx.fillText("AOS",600,145);
+  ctx.fillStyle="#f2d57e";ctx.font="bold 25px Arial";ctx.fillText("ANCESTOR OF SYLHET",600,205);
+  ctx.fillStyle="#fff";ctx.font="bold 42px Arial";ctx.fillText("AUCTION PLAYER REGISTRATION",600,275);
+  ctx.fillStyle="#e5eddf";ctx.font="24px Arial";ctx.fillText(d.tournament||"AOS Auction Tournament",600,325);
+  ctx.fillStyle="#fff";ctx.fillRect(85,380,1030,265);
+  ctx.fillStyle="#e8efe7";ctx.beginPath();ctx.roundRect(120,415,190,190,18);ctx.fill();
+  ctx.fillStyle="#245638";ctx.font="bold 74px Arial";ctx.fillText((d.name||"P").trim().charAt(0).toUpperCase(),215,535);
+  ctx.textAlign="left";ctx.fillStyle="#174b32";ctx.font="bold 30px Arial";ctx.fillText(d.name||"AOS Player",350,450);
+  ctx.font="22px Arial";ctx.fillStyle="#4b554b";
+  ctx.fillText("eFootball ID: "+(d.efootball||"Not provided"),350,505);
+  ctx.fillText("Device: "+(d.device||"Not provided"),350,555);
+  ctx.fillText("Club: "+(d.club||"Not provided"),350,605);
+  ctx.textAlign="center";ctx.fillStyle="#ffe8a2";ctx.font="bold 22px Arial";ctx.fillText("OFFICIAL REGISTRATION CARD • "+String(d.status||"pending").toUpperCase(),600,690);
+  ctx.fillStyle="#fff";ctx.font="15px Arial";ctx.fillText("Registration ID: "+d.id+"  |  "+(d.date||""),600,725);
+  const a=document.createElement("a");a.href=canvas.toDataURL("image/png");a.download="AOS-Auction-Registration-"+(d.name||"Player").trim().replace(/[^a-z0-9_-]/gi,"-")+".png";
+  document.body.appendChild(a);a.click();a.remove();msg("Card download শুরু হয়েছে।","success");
+ }catch(e){console.error("Auction card:",e);msg("Card তৈরি হয়নি: "+(e.message||"Unknown error"),"error");}
+}
 async function downloadMyAuctionRegistrationCard(){
  if(!me||!auctionTournamentId)return msg("আগে Login করে Auction Tournament নির্বাচন করুন।","error");
  const profile=players.find(p=>String(p.id)===String(me.id));
@@ -1041,7 +1065,7 @@ async function renderAuctionRegistrationPanel(){
  if(rowsResult.error){root.innerHTML='<div class="empty">Registration list load হয়নি: '+esc(rowsResult.error.message)+'</div>';return;}
  const rows=rowsResult.data||[],pool=poolResult.data||[];
  const myRow=rows.find(r=>String(r.profile_id)===String(me?.id));
- const form=me?(profile?'<div class="card" style="background:#f8fbff;box-shadow:none;margin-bottom:14px"><h3>Register for this Auction</h3><p class="muted">তোমার Player Profile থেকে তথ্য নেওয়া হবে। Admin Approval-এর পরই Bid Pool-এ নাম যাবে।</p>'+(myRow?'<span class="pill gold">Your Status: '+esc(myRow.status)+'</span><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'+(myRow.status==="rejected"?'<button class="btn green" onclick="registerAuctionTournamentPlayer()">Re-apply for Auction</button>':'')+'<button class="btn" onclick="downloadMyAuctionRegistrationCard()">Download Registration Card</button></div>': '<button class="btn green" onclick="registerAuctionTournamentPlayer()">Register for Auction Arena</button>')+'</div>':'<div class="notice">Auction-এ Register করতে আগে Player Profile সম্পন্ন করুন।</div>'):'<div class="notice">Auction Arena-তে Register করতে Login করুন।</div>';
+ const form=me?(profile?'<div class="card" style="background:#f8fbff;box-shadow:none;margin-bottom:14px"><h3>Register for this Auction</h3><p class="muted">তোমার Player Profile থেকে তথ্য নেওয়া হবে। Admin Approval-এর পরই Bid Pool-এ নাম যাবে।</p>'+(myRow?'<span class="pill gold">Your Status: '+esc(myRow.status)+'</span><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'+(myRow.status==="rejected"?'<button class="btn green" onclick="registerAuctionTournamentPlayer()">Re-apply for Auction</button>':'')+'<button class="btn" data-id="'+esc(myRow.id)+'" data-name="'+esc(profile.display_name||"AOS Player")+'" data-efootball="'+esc(profile.efootball_id||"")+'" data-device="'+esc(profile.device||"")+'" data-club="'+esc(profile.club_name||"")+'" data-tournament="'+esc(tournaments.find(t=>String(t.id)===String(auctionTournamentId))?.name||"AOS Auction Tournament")+'" data-status="'+esc(myRow.status)+'" data-date="'+esc(new Date(myRow.created_at||Date.now()).toLocaleDateString())+'" onclick="downloadAuctionCardFromButton(this)">Download Registration Card</button></div>': '<button class="btn green" onclick="registerAuctionTournamentPlayer()">Register for Auction Arena</button>')+'</div>':'<div class="notice">Auction-এ Register করতে আগে Player Profile সম্পন্ন করুন।</div>'):'<div class="notice">Auction Arena-তে Register করতে Login করুন।</div>';
  const list=rows.map(r=>{
   const p=r.profile||{},inPool=pool.find(x=>String(x.profile_id)===String(r.profile_id));
   const actions=isAdmin&&r.status==="pending"?'<button class="btn green" data-id="'+r.id+'" data-status="approved" onclick="reviewAuctionTournamentRegistration(this.dataset.id,this.dataset.status)">Approve & Add to Bid Pool</button><button class="btn danger" data-id="'+r.id+'" data-status="rejected" onclick="reviewAuctionTournamentRegistration(this.dataset.id,this.dataset.status)">Reject</button>':"";
