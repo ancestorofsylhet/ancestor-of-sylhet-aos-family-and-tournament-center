@@ -401,6 +401,22 @@ document.addEventListener("change",e=>{
  if(!file.type.startsWith("image/")||file.size>8*1024*1024){e.target.value="";box.innerHTML="<span>Valid image দিন (সর্বোচ্চ 8MB)</span>";return;}
  const url=URL.createObjectURL(file);box.innerHTML='<img src="'+url+'" alt="Selected player photo">';
 });
+async function uploadStorageWithRetry(bucket,path,file,options={}){
+ let lastError=null;
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   const result=await db.storage.from(bucket).upload(path,file,{...options,upsert:attempt>0?true:!!options.upsert});
+   if(!result.error)return result;
+   lastError=result.error;
+   if(!/failed to fetch|network|load failed|timeout/i.test(String(result.error.message||""))||attempt===2)return result;
+  }catch(error){
+   lastError=error;
+   if(!/failed to fetch|network|load failed|timeout/i.test(String(error?.message||error))||attempt===2)throw error;
+  }
+  await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));
+ }
+ return {data:null,error:lastError};
+}
 async function submitTournamentRegistration(){
  if(!me){openAuth();return;}
  const tournamentId=$("trTournament")?.value,name=$("trName")?.value.trim(),eid=$("trEid")?.value.trim(),device=$("trDevice")?.value.trim(),club=$("trClub")?.value.trim(),file=$("trPhoto")?.files?.[0];
@@ -413,7 +429,9 @@ async function submitTournamentRegistration(){
  const auction=String(tournament.type||"").trim().toLowerCase()==="auction",status=auction?"pending":"approved";
  const btn=$("trSubmitBtn");btn.disabled=true;btn.textContent="Submitting...";
  const ext=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg",path=me.id+"/tournament-"+tournament.id+"-"+Date.now()+"."+ext;
- const upload=await db.storage.from("avatars").upload(path,file,{contentType:file.type,upsert:false,cacheControl:"3600"});
+ let upload;
+ try{upload=await uploadStorageWithRetry("avatars",path,file,{contentType:file.type,upsert:false,cacheControl:"3600"});}
+ catch(error){btn.disabled=false;btn.textContent="Submit Tournament Registration";return msg("Photo Upload হয়নি: "+(error?.message||"Network connection failed"),"error");}
  if(upload.error){btn.disabled=false;btn.textContent="Submit Tournament Registration";return msg("Photo Upload হয়নি: "+upload.error.message,"error");}
  const payload={tournament_id:tournament.id,profile_id:me.id,team_id:null,status,player_name:name,efootball_id:eid,device,club_name:club||null,photo_path:path};
  const {data:old,error:oldError}=await db.from("tournament_participants").select("id,status,photo_path").eq("tournament_id",tournament.id).eq("profile_id",me.id).maybeSingle();
