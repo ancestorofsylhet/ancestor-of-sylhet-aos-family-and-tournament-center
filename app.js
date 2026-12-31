@@ -981,6 +981,17 @@ async function downloadAuctionRegistrationCard(registration,profile,tournament){
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);resolve(true);
  },"image/png"));
 }
+async function downloadMyAuctionRegistrationCard(){
+ if(!me||!auctionTournamentId)return msg("আগে Login করে Auction Tournament নির্বাচন করুন।","error");
+ const profile=players.find(p=>String(p.id)===String(me.id));
+ if(!profile)return msg("Player Profile পাওয়া যায়নি।","error");
+ const {data,error}=await db.from("tournament_participants").select("id,status,created_at").eq("tournament_id",auctionTournamentId).eq("profile_id",me.id).maybeSingle();
+ if(error||!data)return msg("Registration তথ্য পাওয়া যায়নি।","error");
+ try{
+  await downloadAuctionRegistrationCard(data,profile,tournaments.find(t=>String(t.id)===String(auctionTournamentId)));
+  msg("Registration Card Download শুরু হয়েছে।","success");
+ }catch(e){console.error("Auction card download:",e);msg("Card তৈরি/Download হয়নি: "+(e?.message||"Unknown error"),"error");}
+}
 async function registerAuctionTournamentPlayer(){
  if(!me)return openAuth();
  if(!auctionTournamentId)return msg("আগে Auction Tournament নির্বাচন করুন।","error");
@@ -988,16 +999,20 @@ async function registerAuctionTournamentPlayer(){
  if(!profile)return msg("আগে Player Profile Registration সম্পন্ন করুন।","error");
  const exists=await db.from("tournament_participants").select("id,status,created_at").eq("tournament_id",auctionTournamentId).eq("profile_id",me.id).maybeSingle();
  if(exists.error)return msg("Registration check হয়নি: "+exists.error.message,"error");
- if(exists.data)return msg("এই Auction Tournament-এ তোমার Registration আগে থেকেই আছে: "+exists.data.status,"notice");
- const result=await db.from("tournament_participants").insert({tournament_id:auctionTournamentId,profile_id:me.id,status:"pending"}).select("id,status,created_at").single();
+ let result;
+ if(exists.data){
+  if(exists.data.status!=="rejected")return msg("এই Auction Tournament-এ তোমার Registration আগে থেকেই আছে: "+exists.data.status,"notice");
+  result=await db.from("tournament_participants").update({status:"pending",created_at:new Date().toISOString()}).eq("id",exists.data.id).eq("status","rejected").select("id,status,created_at").single();
+ }else{
+  result=await db.from("tournament_participants").insert({tournament_id:auctionTournamentId,profile_id:me.id,status:"pending"}).select("id,status,created_at").single();
+ }
  if(result.error)return msg("Registration Submit হয়নি: "+result.error.message,"error");
- const tournament=tournaments.find(t=>String(t.id)===String(auctionTournamentId));
  try{
-  await downloadAuctionRegistrationCard(result.data,profile,tournament);
+  await downloadAuctionRegistrationCard(result.data,profile,tournaments.find(t=>String(t.id)===String(auctionTournamentId)));
   msg("Registration Card Download হয়েছে। আবেদন Admin Review-তে পাঠানো হয়েছে; Approve না হওয়া পর্যন্ত Bid Pool-এ যাবে না।","success");
  }catch(error){
   console.error("Auction registration card:",error);
-  msg("Registration জমা হয়েছে, কিন্তু Card Download হয়নি। আবার চেষ্টা করুন।","error");
+  msg("আবেদন জমা হয়েছে, কিন্তু Auto Download হয়নি। নিচের Download Card বাটন চাপুন।","notice");
  }
  await renderAuctionRegistrationPanel();
 }
@@ -1026,7 +1041,7 @@ async function renderAuctionRegistrationPanel(){
  if(rowsResult.error){root.innerHTML='<div class="empty">Registration list load হয়নি: '+esc(rowsResult.error.message)+'</div>';return;}
  const rows=rowsResult.data||[],pool=poolResult.data||[];
  const myRow=rows.find(r=>String(r.profile_id)===String(me?.id));
- const form=me?(profile?'<div class="card" style="background:#f8fbff;box-shadow:none;margin-bottom:14px"><h3>Register for this Auction</h3><p class="muted">তোমার Player Profile থেকে তথ্য নেওয়া হবে। Admin Approval-এর পরই Bid Pool-এ নাম যাবে।</p>'+(myRow?'<span class="pill gold">Your Status: '+esc(myRow.status)+'</span>':'<button class="btn green" onclick="registerAuctionTournamentPlayer()">Register for Auction Arena</button>')+'</div>':'<div class="notice">Auction-এ Register করতে আগে Player Profile সম্পন্ন করুন।</div>'):'<div class="notice">Auction Arena-তে Register করতে Login করুন।</div>';
+ const form=me?(profile?'<div class="card" style="background:#f8fbff;box-shadow:none;margin-bottom:14px"><h3>Register for this Auction</h3><p class="muted">তোমার Player Profile থেকে তথ্য নেওয়া হবে। Admin Approval-এর পরই Bid Pool-এ নাম যাবে।</p>'+(myRow?'<span class="pill gold">Your Status: '+esc(myRow.status)+'</span><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'+(myRow.status==="rejected"?'<button class="btn green" onclick="registerAuctionTournamentPlayer()">Re-apply for Auction</button>':'')+'<button class="btn" onclick="downloadMyAuctionRegistrationCard()">Download Registration Card</button></div>': '<button class="btn green" onclick="registerAuctionTournamentPlayer()">Register for Auction Arena</button>')+'</div>':'<div class="notice">Auction-এ Register করতে আগে Player Profile সম্পন্ন করুন।</div>'):'<div class="notice">Auction Arena-তে Register করতে Login করুন।</div>';
  const list=rows.map(r=>{
   const p=r.profile||{},inPool=pool.find(x=>String(x.profile_id)===String(r.profile_id));
   const actions=isAdmin&&r.status==="pending"?'<button class="btn green" data-id="'+r.id+'" data-status="approved" onclick="reviewAuctionTournamentRegistration(this.dataset.id,this.dataset.status)">Approve & Add to Bid Pool</button><button class="btn danger" data-id="'+r.id+'" data-status="rejected" onclick="reviewAuctionTournamentRegistration(this.dataset.id,this.dataset.status)">Reject</button>':"";
