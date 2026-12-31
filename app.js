@@ -380,24 +380,16 @@ async function submitProfileEditRequest(payload){
 function auctionPlayerPhoto(p){const path=p?.registration_photo_path;return path?db.storage.from("avatars").getPublicUrl(path).data.publicUrl:(p?.profile?.avatar_url||"");}
 function renderPlayerTournamentRegistration(){
  const select=$("trTournament"),cards=$("myTournamentRegistrationCards");if(!select)return;
- if(!me){select.innerHTML='<option value="">Login করে Tournament নির্বাচন করুন</option>';if(cards)cards.innerHTML='<div class="empty">Tournament Registration করতে আগে Login করুন।</div>';return;}
  const name=$("trName"),eid=$("trEid"),device=$("trDevice"),club=$("trClub");
- if(name&&!name.value)name.value=currentProfile?.display_name||"";
- if(eid&&!eid.value)eid.value=currentProfile?.efootball_id||"";
- if(device&&!device.value)device.value=currentProfile?.device||"";
- if(club&&!club.value)club.value=currentProfile?.club_name||"";
+ if(me){if(name&&!name.value)name.value=currentProfile?.display_name||"";if(eid&&!eid.value)eid.value=currentProfile?.efootball_id||"";if(device&&!device.value)device.value=currentProfile?.device||"";if(club&&!club.value)club.value=currentProfile?.club_name||"";}
  const previous=select.value,available=tournaments.filter(t=>["registration open","live"].includes(String(t.status||"").trim().toLowerCase()));
- select.innerHTML='<option value="">-- Tournament নির্বাচন করুন --</option>'+available.map(t=>{
-  const existing=myTournamentRegs.find(r=>String(r.tournament_id)===String(t.id)&&r.status!=="rejected");
-  return '<option value="'+esc(t.id)+'" '+(existing?'disabled':'')+'>'+esc(t.name)+' · '+esc(t.status)+(existing?' (Already Registered)':'')+'</option>';
- }).join("");
+ select.innerHTML='<option value="">-- Tournament নির্বাচন করুন --</option>'+available.map(t=>{const existing=me&&myTournamentRegs.find(r=>String(r.tournament_id)===String(t.id)&&r.status!=="rejected");return '<option value="'+esc(t.id)+'" '+(existing?'disabled':'')+'>'+esc(t.name)+' · '+esc(t.status)+(existing?' (Already Registered)':'')+'</option>';}).join("");
  if(available.some(t=>String(t.id)===String(previous)))select.value=previous;
  if(!available.length)select.innerHTML='<option value="">এখন কোনো Registration Open / Live Tournament নেই</option>';
- if(cards)cards.innerHTML=myTournamentRegs.map(r=>{
-  const t=r.tournament||{},photo=r.photo_path?db.storage.from("avatars").getPublicUrl(r.photo_path).data.publicUrl:"";
-  const status=String(r.status||"pending").toLowerCase(),label=status==="approved"?"Approved":status==="rejected"?"Rejected":"Pending Admin Approval";
-  return '<article class="registration-entry-card">'+(photo?'<img class="entry-photo" src="'+esc(photo)+'" alt="Player photo">':'<div class="entry-photo"></div>')+'<div class="entry-body"><h3>'+esc(t.name||"Tournament")+'</h3><p>'+esc(t.season||"")+' · '+esc(t.type||"")+'</p><p>Player: '+esc(r.player_name||currentProfile?.display_name||"Player")+'</p><p>eFootball ID: '+esc(r.efootball_id||"—")+'</p><p>Status: <b>'+label+'</b></p><div class="entry-actions"><button class="btn green" onclick="downloadTournamentRegistrationCard(&quot;'+r.id+'&quot;)">Download Card</button></div></div></article>';
- }).join("")||'<div class="empty">এখনো কোনো Tournament Registration করেননি।</div>';
+ if(cards){
+  if(me)cards.innerHTML=myTournamentRegs.map(r=>{const t=r.tournament||{},photo=r.photo_path?db.storage.from("avatars").getPublicUrl(r.photo_path).data.publicUrl:"";const status=String(r.status||"pending").toLowerCase(),label=status==="approved"?"Approved":status==="rejected"?"Rejected":"Pending Admin Approval";return '<article class="registration-entry-card">'+(photo?'<img class="entry-photo" src="'+esc(photo)+'" alt="Player photo">':'<div class="entry-photo"></div>')+'<div class="entry-body"><h3>'+esc(t.name||"Tournament")+'</h3><p>'+esc(t.season||"")+' · '+esc(t.type||"")+'</p><p>Player: '+esc(r.player_name||currentProfile?.display_name||"Player")+'</p><p>eFootball ID: '+esc(r.efootball_id||"—")+'</p><p>Status: <b>'+label+'</b></p><div class="entry-actions"><button class="btn green" onclick="downloadTournamentRegistrationCard(&quot;'+r.id+'&quot;)">Download Card</button></div></div></article>';}).join("")||'<div class="empty">এখনো কোনো Tournament Registration করেননি।</div>';
+  else cards.innerHTML='<div class="empty">Account ছাড়াই Tournament Registration করতে পারবে। Registration শেষে Card Download করতে পারবে।</div>';
+ }
 }
 document.addEventListener("change",e=>{
  if(e.target?.id!=="trPhoto")return;
@@ -423,7 +415,6 @@ async function uploadStorageWithRetry(bucket,path,file,options={}){
  return {data:null,error:lastError};
 }
 async function submitTournamentRegistration(){
- if(!me){openAuth();return;}
  const tournamentId=$("trTournament")?.value,name=$("trName")?.value.trim(),eid=$("trEid")?.value.trim(),device=$("trDevice")?.value.trim(),club=$("trClub")?.value.trim(),file=$("trPhoto")?.files?.[0];
  if(!tournamentId)return msg("চলমান Tournament নির্বাচন করুন।","error");
  if(!name||!eid||!device)return msg("Player Name, eFootball ID ও Device পূরণ করুন।","error");
@@ -433,27 +424,30 @@ async function submitTournamentRegistration(){
  if(!tournament||!["registration open","live"].includes(String(tournament.status||"").trim().toLowerCase()))return msg("এই Tournament-এ এখন Registration নেওয়া হচ্ছে না।","error");
  const auction=String(tournament.type||"").trim().toLowerCase()==="auction",status=auction?"pending":"approved";
  const btn=$("trSubmitBtn");btn.disabled=true;btn.textContent="Submitting...";
- const ext=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg",path=me.id+"/tournament-"+tournament.id+"-"+Date.now()+"."+ext;
- let upload;
- try{upload=await uploadStorageWithRetry("avatars",path,file,{contentType:file.type,upsert:false,cacheControl:"3600"});}
- catch(error){btn.disabled=false;btn.textContent="Submit Tournament Registration";return msg("Photo Upload হয়নি: "+(error?.message||"Network connection failed"),"error");}
- if(upload.error){btn.disabled=false;btn.textContent="Submit Tournament Registration";return msg("Photo Upload হয়নি: "+upload.error.message,"error");}
- const payload={tournament_id:tournament.id,profile_id:me.id,team_id:null,status,player_name:name,efootball_id:eid,device,club_name:club||null,photo_path:path};
- const {data:old,error:oldError}=await db.from("tournament_participants").select("id,status,photo_path").eq("tournament_id",tournament.id).eq("profile_id",me.id).maybeSingle();
- if(oldError){await db.storage.from("avatars").remove([path]);btn.disabled=false;btn.textContent="Submit Tournament Registration";return msg(oldError.message,"error");}
- let save;
- if(old&&old.status==="rejected")save=await db.from("tournament_participants").update(payload).eq("id",old.id);
- else if(old){await db.storage.from("avatars").remove([path]);btn.disabled=false;btn.textContent="Submit Tournament Registration";return msg("এই Tournament-এ আপনার Registration আগে থেকেই আছে। Status: "+old.status,"notice");}
- else save=await db.from("tournament_participants").insert(payload);
- if(save.error){await db.storage.from("avatars").remove([path]);btn.disabled=false;btn.textContent="Submit Tournament Registration";return msg("Registration Submit হয়নি: "+save.error.message,"error");}
- if(old?.photo_path)await db.storage.from("avatars").remove([old.photo_path]);
- $("trPhoto").value="";$("trPhotoPreview").innerHTML="<span>Player Photo Preview</span>";
- btn.disabled=false;btn.textContent="Submit Tournament Registration";
- msg(auction?"Auction Tournament Registration Admin Approval-এর জন্য পাঠানো হয়েছে।":"Tournament Registration Confirm হয়েছে। এখন Card Download করতে পারবেন।","success");
- await loadAll();
+ const ext=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg";
+ const guestId=(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2));
+ const path=me?me.id+"/tournament-"+tournament.id+"-"+Date.now()+"."+ext:"guest-registrations/"+guestId+"."+ext;
+ try{
+  const oldResult=me?await db.from("tournament_participants").select("id,status,photo_path").eq("tournament_id",tournament.id).eq("profile_id",me.id).maybeSingle():await db.from("tournament_participants").select("id,status,photo_path").eq("tournament_id",tournament.id).ilike("efootball_id",eid).maybeSingle();
+  if(oldResult.error)throw oldResult.error;
+  const old=oldResult.data;
+  if(old&&old.status!=="rejected")throw new Error("এই eFootball ID দিয়ে এই Tournament-এ Registration আগে থেকেই আছে।");
+  const upload=await uploadStorageWithRetry("avatars",path,file,{contentType:file.type,upsert:false,cacheControl:"3600"});
+  if(upload.error)throw new Error("Photo Upload হয়নি: "+upload.error.message);
+  const payload={tournament_id:tournament.id,profile_id:me?me.id:null,team_id:null,status,player_name:name,efootball_id:eid,device,club_name:club||null,photo_path:path};
+  const save=old?await db.from("tournament_participants").update(payload).eq("id",old.id):await db.from("tournament_participants").insert(payload).select("id").single();
+  if(save.error)throw save.error;
+  const registrationId=old?old.id:save.data?.id;
+  if(old?.photo_path)await db.storage.from("avatars").remove([old.photo_path]);
+  $("trPhoto").value="";$("trPhotoPreview").innerHTML="<span>Player Photo Preview</span>";
+  msg(auction?"Auction Tournament Registration Admin Approval-এর জন্য পাঠানো হয়েছে।":"Tournament Registration Confirm হয়েছে।","success");
+  if(!me&&registrationId)await downloadTournamentRegistrationCard(registrationId);
+  await loadAll();
+ }catch(error){console.error("Tournament registration failed:",error);msg("Registration Submit হয়নি: "+(error?.message||String(error)),"error");}
+ finally{btn.disabled=false;btn.textContent="Submit Tournament Registration";}
 }
 async function downloadTournamentRegistrationCard(id){
- const {data:r,error}=await db.from("tournament_participants").select("*,tournament:tournaments(name,type,season)").eq("id",id).eq("profile_id",me?.id).maybeSingle();
+ const {data:r,error}=await db.from("tournament_participants").select("*,tournament:tournaments(name,type,season)").eq("id",id).maybeSingle();
  if(error||!r)return msg("Registration Card পাওয়া যায়নি।","error");
  const photoUrl=r.photo_path?db.storage.from("avatars").getPublicUrl(r.photo_path).data.publicUrl:null,logoUrl="https://bzjecjlevbcrjgwkbadi.supabase.co/storage/v1/object/public/site-assets/branding/aos-logo";
  const loadImage=url=>new Promise((resolve,reject)=>{if(!url)return reject(new Error("Image URL missing"));const im=new Image();im.crossOrigin="anonymous";im.onload=()=>resolve(im);im.onerror=()=>reject(new Error("Image load failed"));im.src=url;});
