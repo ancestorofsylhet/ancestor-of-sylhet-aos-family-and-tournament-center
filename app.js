@@ -2405,19 +2405,34 @@ async function saveMyProfile(){
  catch(error){msg("Request submit হয়নি: "+error.message,"error");}
 }
 
+function previewSelectedProfilePhoto(){
+ const file=$("profilePhotoFile")?.files?.[0],box=$("profilePhotoPreview");
+ if(!box)return;
+ if(!file){box.innerHTML="";return;}
+ if(!file.type.startsWith("image/")){box.innerHTML="";return msg("শুধু Image File নির্বাচন করুন।","error");}
+ if(file.size>5*1024*1024){box.innerHTML="";return msg("Photo সর্বোচ্চ 5 MB হতে পারবে।","error");}
+ const reader=new FileReader();
+ reader.onload=()=>{box.innerHTML='<img src="'+String(reader.result)+'" alt="Selected profile photo preview" style="width:116px;height:116px;object-fit:cover;border-radius:16px;border:2px solid #b7d93a"><small class="muted" style="display:block;margin-top:5px">Selected Photo Preview</small>';};
+ reader.onerror=()=>{box.innerHTML="";msg("Photo Preview করা যায়নি।","error");};
+ reader.readAsDataURL(file);
+}
 async function uploadProfilePhoto(){
  if(!me)return openAuth();
  const file=$("profilePhotoFile")?.files?.[0];if(!file)return msg("আগে Photo নির্বাচন করুন।","error");
  if(!file.type.startsWith("image/"))return msg("শুধু Image File Upload করা যাবে।","error");
  if(file.size>5*1024*1024)return msg("Photo সর্বোচ্চ 5 MB হতে পারবে।","error");
+ const button=document.querySelector('button[onclick="uploadProfilePhoto()"]');
+ if(button){button.disabled=true;button.textContent="Uploading Photo...";}
  try{
-  const extension=(file.name.split(".").pop()||"jpg").toLowerCase(),filePath=me.id+"/profile-request-"+Date.now()+"."+extension;
-  const {error:uploadError}=await db.storage.from("avatars").upload(filePath,file,{cacheControl:"3600",upsert:false,contentType:file.type});if(uploadError)throw uploadError;
+  const extension=(file.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg";
+  const filePath=me.id+"/profile-"+Date.now()+"."+extension;
+  const {error:uploadError}=await db.storage.from("avatars").upload(filePath,file,{cacheControl:"0",upsert:false,contentType:file.type});if(uploadError)throw uploadError;
   const avatarUrl=db.storage.from("avatars").getPublicUrl(filePath).data?.publicUrl;if(!avatarUrl)throw new Error("Photo URL তৈরি হয়নি।");
   const p=players.find(x=>String(x.id)===String(me.id))||{};
   await submitProfileEditRequest({id:me.id,display_name:p.display_name||"",efootball_id:p.efootball_id||"",device:p.device||"",club_name:p.club_name||"Ancestor of Sylhet",avatar_url:avatarUrl});
-  msg("Photo Admin Approval-এর জন্য পাঠানো হয়েছে। অনুমোদনের পর Profile-এ দেখা যাবে।","success");await loadMyProfileRequests();
- }catch(error){msg("Photo Request হয়নি: "+error.message,"error");}
+  msg("Photo upload হয়েছে এবং Main Admin-এর approval-এর জন্য পাঠানো হয়েছে। Admin Approve না করা পর্যন্ত আগের Profile Photo-ই দেখা যাবে।","success");await loadMyProfileRequests();
+ }catch(error){msg("Photo Upload/Request হয়নি: "+(error?.message||String(error)),"error");}
+ finally{if(button){button.disabled=false;button.textContent="Upload Photo";}}
 }
 
 function renderPlayerDashboard(){
@@ -2586,7 +2601,8 @@ const teamIds=[...new Set([
       <div id="myProfileRequests" class="list" style="margin:10px 0"></div>
       <div class="field">
         <label>Profile Photo</label>
-        <input id="profilePhotoFile" type="file" accept="image/*">
+        <input id="profilePhotoFile" type="file" accept="image/*" onchange="previewSelectedProfilePhoto()">
+         <div id="profilePhotoPreview" style="margin-top:10px"></div>
         <button class="btn light" style="margin-top:8px" onclick="uploadProfilePhoto()">Upload Photo</button>
       </div>
 
