@@ -325,6 +325,7 @@ async function removeSubAdmin(id){
 }
 
 function requireAdmin(){if(!me||!["admin","moderator","sub_admin"].includes(String(role).toLowerCase())){msg("এই কাজের জন্য Admin/Moderator permission প্রয়োজন।","error");return false}return true}
+function requireMainAdmin(){const allowed=!!me&&String(me.id)==="e8e50f0f-f713-4552-bda9-63f40e671fef"&&String(role).toLowerCase()==="admin";if(!allowed)msg("শুধু Main Admin Sub Admin Management ব্যবহার করতে পারবেন।","error");return allowed}
 let activeAdminTab="teams";
 function setAdminTab(tab){
  if(!requireAdmin())return;
