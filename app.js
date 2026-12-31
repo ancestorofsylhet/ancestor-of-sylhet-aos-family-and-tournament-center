@@ -713,7 +713,7 @@ function setupAuctionArenaTournamentSelect() {
   }
   tabs.querySelectorAll("button").forEach(b=>b.classList.toggle("active",b.dataset.tab===auctionArenaTab));
 }
-function speakAuctionAnnouncement(message){
+function speakAuctionAnnouncement(message,fast=false){
   if(!("speechSynthesis" in window)||!message)return;
   try{
     const synth=window.speechSynthesis;
@@ -724,7 +724,7 @@ function speakAuctionAnnouncement(message){
     const preferred=voices.find(v=>femaleVoicePattern.test(v.name))||voices.find(v=>/^en[-_](US|GB|AU)/i.test(v.lang)&&!/male|david|mark|guy|ryan|daniel/i.test(v.name));
     if(preferred){utterance.voice=preferred;utterance.lang=preferred.lang||"en-US";}
     else utterance.lang="en-US";
-    utterance.rate=0.92;
+    utterance.rate=fast?1.28:0.92;
     utterance.pitch=1.12;
     synth.speak(utterance);
   }catch(e){console.warn("Auction voice announcement:",e);}
@@ -752,7 +752,7 @@ function ensureAuctionBidAnnouncements(tournamentId){
    const teamName=team?.name||"A team";
    const playerName=player.profile?.display_name||"the player";
    const amount=Number(bid.amount||0).toLocaleString("en-US");
-   speakAuctionAnnouncement(teamName+" bids "+amount+" for "+playerName+".");
+   speakAuctionAnnouncement(teamName+" bids "+amount+" for "+playerName+".",true);
   })
   .subscribe(status=>{if(status==="CHANNEL_ERROR"||status==="TIMED_OUT")console.warn("Auction bid voice realtime status:",status);});
 }
