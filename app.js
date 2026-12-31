@@ -378,7 +378,9 @@ async function registerPlayer(){
  if(old){
   const changed=["display_name","efootball_id","device","club_name"].some(k=>String(payload[k]||"")!==String(old[k]||""));
   if(!changed)return msg("তোমার Player Profile আগে থেকেই Registered আছে।","notice");
-  try{await submitProfileEditRequest(payload);msg("Profile পরিবর্তনের অনুরোধ Main Admin-এর অনুমোদনের জন্য পাঠানো হয়েছে।","success");await loadAll();}catch(e){msg("Request submit হয়নি: "+e.message,"error");}
+  const {error:updateError}=await db.from("profiles").update({display_name:payload.display_name,efootball_id:payload.efootball_id,device:payload.device,club_name:payload.club_name}).eq("id",me.id);
+  if(updateError)return msg("Profile Update হয়নি: "+updateError.message,"error");
+  msg("Player Profile Update হয়েছে। Admin Approval লাগবে না।","success");await loadAll();
   return;
  }
  const {error}=await db.from("profiles").insert(payload);
