@@ -4,6 +4,7 @@ const cfg=window.AOS_CONFIG||{};
 const ready=!!(cfg.SUPABASE_URL&&cfg.SUPABASE_ANON_KEY&&!cfg.SUPABASE_URL.includes("YOUR_")&&!cfg.SUPABASE_ANON_KEY.includes("YOUR_"));
 const db=ready?window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY):null;
 let session=null,me=null,role="player",currentProfile=null,adminPlayerDirectory=[],tournaments=[],teams=[],players=[],matches=[],standings=[],auctionPlayers=[],auctionBids=[],champions=[],auctionTeams=[],matchPosterSoloFixtures=[];
+let auctionBidReactions=[],auctionBidReactionChannel=null,auctionBidReactionTournamentId="";
 let myParticipation=[];
 let myTournamentRegs=[];
 let playerMatchStats=[];
@@ -758,6 +759,48 @@ function ensureAuctionBidAnnouncements(tournamentId){
   .subscribe(status=>{if(status==="CHANNEL_ERROR"||status==="TIMED_OUT")console.warn("Auction bid voice realtime status:",status);});
 }
 
+let auctionBidReactionRefreshBusy=false;
+function ensureAuctionBidReactionRealtime(tournamentId){
+ if(!tournamentId||!db)return;
+ if(auctionBidReactionChannel&&auctionBidReactionTournamentId===String(tournamentId))return;
+ if(auctionBidReactionChannel){db.removeChannel(auctionBidReactionChannel);auctionBidReactionChannel=null;}
+ auctionBidReactionTournamentId=String(tournamentId);
+ auctionBidReactionChannel=db.channel("aos-auction-bid-reactions-"+String(tournamentId))
+  .on("postgres_changes",{event:"*",schema:"public",table:"auction_bid_reactions",filter:"tournament_id=eq."+String(tournamentId)},async()=>{
+   if(auctionBidReactionRefreshBusy)return;
+   auctionBidReactionRefreshBusy=true;
+   try{
+    const {data,error}=await db.from("auction_bid_reactions").select("id,bid_id,tournament_id,user_id,reaction,created_at").eq("tournament_id",tournamentId);
+    if(!error){auctionBidReactions=data||[];renderAuctionBidReactionBar();}
+   }finally{auctionBidReactionRefreshBusy=false;}
+  }).subscribe(status=>{if(status==="CHANNEL_ERROR"||status==="TIMED_OUT")console.warn("Auction reaction realtime:",status);});
+}
+function renderAuctionBidReactionBar(){
+ const box=$("auctionBidReactionBar");if(!box)return;
+ const currentId=auctionRoom?.current_player_id;
+ const bids=auctionBids.filter(b=>String(b.auction_player_id)===String(currentId)).sort((a,b)=>Number(b.amount)-Number(a.amount));
+ const top=bids[0];
+ if(!top){box.innerHTML='<div class="aos-bid-reactions"><small>প্রথম Bid এলে এখানে React করতে পারবেন।</small></div>';return;}
+ const options=["🔥","👏","❤️","😮","😂"];
+ box.innerHTML='<div class="aos-bid-reactions"><b>এই Bid-এ React করুন</b><div class="aos-bid-reaction-list">'+options.map(emoji=>{
+  const rows=auctionBidReactions.filter(r=>String(r.bid_id)===String(top.id)&&r.reaction===emoji);
+  const mine=rows.some(r=>String(r.user_id)===String(me?.id||""));
+  return '<button type="button" class="aos-bid-reaction '+(mine?'selected':'')+'" '+(!me?'title="React করতে Login করুন"':'')+' onclick="toggleAuctionBidReaction(\''+top.id+'\',\''+emoji+'\')">'+emoji+' <span>'+rows.length+'</span></button>';
+ }).join("")+'</div></div>';
+}
+async function toggleAuctionBidReaction(bidId,emoji){
+ if(!me)return openAuth();
+ if(!auctionTournamentId||!bidId)return;
+ const existing=auctionBidReactions.find(r=>String(r.bid_id)===String(bidId)&&String(r.user_id)===String(me.id)&&r.reaction===emoji);
+ const result=existing
+  ?await db.from("auction_bid_reactions").delete().eq("id",existing.id).eq("user_id",me.id)
+  :await db.from("auction_bid_reactions").insert({bid_id:bidId,tournament_id:auctionTournamentId,user_id:me.id,reaction:emoji});
+ if(result.error)return msg("Reaction দেওয়া যায়নি: "+result.error.message,"error");
+ const {data,error}=await db.from("auction_bid_reactions").select("id,bid_id,tournament_id,user_id,reaction,created_at").eq("tournament_id",auctionTournamentId);
+ if(error)return msg("Reaction update হয়নি: "+error.message,"error");
+ auctionBidReactions=data||[];
+ renderAuctionBidReactionBar();
+}
 async function loadAuctionArenaData(tournamentId) {
   if (!tournamentId) return;
   ensureAuctionBidAnnouncements(tournamentId);
@@ -791,6 +834,10 @@ async function loadAuctionArenaData(tournamentId) {
     }
   }else{auctionLastAnnouncedPlayer="";auctionLastAnnouncedState="";}
   auctionChatMessages = (chat.data || []).reverse();
+  const reactions=await db.from("auction_bid_reactions").select("id,bid_id,tournament_id,user_id,reaction,created_at").eq("tournament_id",tournamentId);
+  if(reactions.error)console.warn("Auction bid reactions:",reactions.error.message);
+  else auctionBidReactions=reactions.data||[];
+  ensureAuctionBidReactionRealtime(tournamentId);
   if (settings.error) console.warn("Auction settings:",settings.error.message);
   if (teamSettings.error) console.warn("Auction team settings:",teamSettings.error.message);
   if (room.error) console.warn("Auction room:",room.error.message);
@@ -3169,6 +3216,7 @@ const bidTeamMarkup=bidTeamRows.map((x,i)=>'<div class="auction-team-bid-row '+(
 const callMarkup=callSteps.map((label,i)=>'<div class="auction-call-step '+(i<stage?'done':i===stage?'active':'')+' '+(i===4?'last':'')+'"><span>'+(i===4?'★':i===0?'↗':i)+'</span>'+label+'</div>').join("");
 if(!auctionTournamentId){
   $("auctionList").innerHTML='<div class="empty">Auction Tournament নির্বাচন করলে Live Bidding Board দেখা যাবে।</div>';
+   renderAuctionBidReactionBar();
 }else{
   const playerPhoto=auctionPlayerPhoto(currentLot);
   const leadingTeam=highestBid?.team||null;
@@ -3176,7 +3224,7 @@ if(!auctionTournamentId){
   const bidSelect=myBidTeams.length?'<select id="auctionLiveTeam"><option value="">Select Your Team</option>'+bidTeamOptions+'</select>':'<select disabled><option>Captain / Manager Access নেই</option></select>';
   const bidButton=currentLot&&currentLot.status==="available"&&roomLive&&myBidTeams.length?'<button class="btn green" onclick="placeBid(&#39;'+currentLot.id+'&#39;,$(&quot;auctionLiveTeam&quot;).value)">PLACE BID</button>':'<button class="btn green" disabled>PLACE BID</button>';
   const staffActions=currentLot&&auctionStaff&&stage>=4?'<button class="btn" onclick="buyPlayer(&#39;'+currentLot.id+'&#39;,$(&quot;auctionLiveTeam&quot;)?.value||&quot;&quot;)">CONFIRM SOLD</button>':'';
-  const activePanel=currentLot?'<div class="aos-live-hero"><div class="aos-live-hero-top"><b>⚡ CURRENT PLAYER ON AUCTION</b><span class="aos-live-pill">'+(roomLive?'● '+stageText:'● '+String(auctionRoom?.room_status||'SETUP').toUpperCase())+'</span></div><div class="aos-live-player"><div class="aos-live-photo-wrap">'+(playerPhoto?'<img class="aos-live-photo" src="'+esc(playerPhoto)+'" alt="Auction player">':'<div class="aos-live-photo aos-live-placeholder">👤</div>')+'</div><div class="aos-live-bid-focus"><div class="aos-live-label">CURRENT BID</div><div class="aos-live-amount">'+(highestBid?'৳ '+Number(highestBid.amount).toLocaleString():'No Bid Yet')+'</div>'+currentTeam+'<div class="aos-live-bid-controls">'+bidSelect+bidButton+staffActions+'</div></div><div class="aos-live-call-box"><b>AUCTION CALL</b><strong>'+stageText+'</strong><small>'+(roomLive?'Bidding is '+(stage>=4?'closing':'open'):'Auction is not live')+'</small></div></div><div class="aos-live-player-name"><div><h2>'+esc(currentLot.profile?.display_name||'Auction Player')+'</h2><p>'+esc(currentLot.profile?.device||'Device not added')+' · eFootball ID: '+esc(currentLot.profile?.efootball_id||'—')+'</p></div><div><small>BASE PRICE</small><b>৳ '+Number(currentLot.base_price||0).toLocaleString()+'</b></div></div><div class="auction-call-track">'+callMarkup+'</div>'+(roomLive&&stage===4?'<div class="aos-last-call-countdown" style="margin-top:16px;padding:16px 18px;border:2px solid #c99b35;border-radius:16px;background:linear-gradient(135deg,#173d2d,#0d241a);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><b style="display:block;color:#f4d477;font-size:clamp(14px,2vw,20px);letter-spacing:1px">⏳ LAST CALL · AUTO SOLD</b><small style="color:#e8e8df">১০ সেকেন্ডের মধ্যে নতুন Bid না এলে সর্বশেষ সর্বোচ্চ Bid করা Team Player-টি পাবে।</small></div><div style="min-width:82px;text-align:center"><strong id="auctionLastCallCountdown" style="font-size:clamp(38px,6vw,56px);line-height:1;color:#f6d36b;font-variant-numeric:tabular-nums">10</strong><small style="display:block;color:#fff">SECONDS</small></div></div>':'')+'</div>':'<div class="aos-live-hero"><div class="aos-live-hero-top"><b>⚡ LIVE AUCTION STAGE</b><span class="aos-live-pill">WAITING</span></div><div class="aos-live-wait">Admin এখনো কোনো Player Live করেননি।</div></div>';
+  const activePanel=currentLot?'<div class="aos-live-hero"><div class="aos-live-hero-top"><b>⚡ CURRENT PLAYER ON AUCTION</b><span class="aos-live-pill">'+(roomLive?'● '+stageText:'● '+String(auctionRoom?.room_status||'SETUP').toUpperCase())+'</span></div><div class="aos-live-player"><div class="aos-live-photo-wrap">'+(playerPhoto?'<img class="aos-live-photo" src="'+esc(playerPhoto)+'" alt="Auction player">':'<div class="aos-live-photo aos-live-placeholder">👤</div>')+'</div><div class="aos-live-bid-focus"><div class="aos-live-label">CURRENT BID</div><div class="aos-live-amount">'+(highestBid?'৳ '+Number(highestBid.amount).toLocaleString():'No Bid Yet')+'</div>'+currentTeam+'<div id="auctionBidReactionBar"></div><div class="aos-live-bid-controls">'+bidSelect+bidButton+staffActions+'</div></div><div class="aos-live-call-box"><b>AUCTION CALL</b><strong>'+stageText+'</strong><small>'+(roomLive?'Bidding is '+(stage>=4?'closing':'open'):'Auction is not live')+'</small></div></div><div class="aos-live-player-name"><div><h2>'+esc(currentLot.profile?.display_name||'Auction Player')+'</h2><p>'+esc(currentLot.profile?.device||'Device not added')+' · eFootball ID: '+esc(currentLot.profile?.efootball_id||'—')+'</p></div><div><small>BASE PRICE</small><b>৳ '+Number(currentLot.base_price||0).toLocaleString()+'</b></div></div><div class="auction-call-track">'+callMarkup+'</div>'+(roomLive&&stage===4?'<div class="aos-last-call-countdown" style="margin-top:16px;padding:16px 18px;border:2px solid #c99b35;border-radius:16px;background:linear-gradient(135deg,#173d2d,#0d241a);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><b style="display:block;color:#f4d477;font-size:clamp(14px,2vw,20px);letter-spacing:1px">⏳ LAST CALL · AUTO SOLD</b><small style="color:#e8e8df">১০ সেকেন্ডের মধ্যে নতুন Bid না এলে সর্বশেষ সর্বোচ্চ Bid করা Team Player-টি পাবে।</small></div><div style="min-width:82px;text-align:center"><strong id="auctionLastCallCountdown" style="font-size:clamp(38px,6vw,56px);line-height:1;color:#f6d36b;font-variant-numeric:tabular-nums">10</strong><small style="display:block;color:#fff">SECONDS</small></div></div>':'')+'</div>':'<div class="aos-live-hero"><div class="aos-live-hero-top"><b>⚡ LIVE AUCTION STAGE</b><span class="aos-live-pill">WAITING</span></div><div class="aos-live-wait">Admin এখনো কোনো Player Live করেননি।</div></div>';
   const soldCount=arenaPlayers.filter(p=>p.status==="sold").length;
   const squadPreview=auctionTeams.map(t=>{const cfg=auctionTeamSettings.find(x=>String(x.team_id)===String(t.id))||{};const sold=arenaPlayers.filter(p=>String(p.team_id)===String(t.id)&&p.status==="sold");const captain=players.find(p=>String(p.id)===String(cfg.captain_id||t.captain_id||""));return '<div class="aos-squad-preview">'+(t.logo_url?'<img src="'+esc(t.logo_url)+'">':'<span class="aos-team-placeholder">🏆</span>')+'<div class="grow"><b>'+esc(t.name)+'</b><small>'+(captain?'Captain: '+esc(captain.display_name)+' · ':'')+'Budget left: ৳ '+Number(cfg.budget_remaining??t.budget??0).toLocaleString()+'</small><div class="aos-mini-players">'+sold.slice(0,5).map(p=>auctionPlayerPhoto(p)?'<img src="'+esc(auctionPlayerPhoto(p))+'" title="'+esc(p.profile?.display_name||'Player')+'">':'<span title="'+esc(p.profile?.display_name||'Player')+'">👤</span>').join('')+(sold.length>5?'<i>+'+(sold.length-5)+'</i>':'')+'</div></div><strong>'+sold.length+'</strong></div>';}).join("");
   const recentBids=[...auctionBids].filter(b=>arenaPlayers.some(p=>String(p.id)===String(b.auction_player_id))).sort((x,y)=>new Date(y.created_at||0)-new Date(x.created_at||0)).slice(0,7);
