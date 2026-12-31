@@ -765,6 +765,14 @@ async function loadAuctionArenaData(tournamentId) {
   if (chat.error) console.warn("Auction chat:",chat.error.message);
 }
 
+function isAuctionTeamOfficial(profileId,tournamentId){
+ if(!profileId||!tournamentId)return false;
+ return (auctionTeamSettings||[]).some(x=>String(x.tournament_id)===String(tournamentId)&&(String(x.captain_id||"")===String(profileId)||String(x.manager_id||"")===String(profileId)));
+}
+function auctionEligiblePlayers(tournamentId){
+ return auctionPlayers.filter(p=>String(p.tournament_id)===String(tournamentId)&&!isAuctionTeamOfficial(p.profile_id||p.profile?.id,tournamentId));
+}
+
 async function loadAuctionTeams(tournamentId, shouldRender=true) {
   auctionTeams = [];
   if (!tournamentId) {
@@ -1092,7 +1100,7 @@ async function loadAuctionApprovedPlayers(tournamentId){
  box.innerHTML='<div class="empty">Approved Player List লোড হচ্ছে...</div>';
  const {data,error}=await db.from("tournament_participants").select("id,profile_id,player_name,efootball_id,device,club_name,photo_path,created_at,profile:profiles(display_name,efootball_id,device,club_name,avatar_url,is_active)").eq("tournament_id",tournamentId).eq("status","approved").order("created_at",{ascending:true});
  if(error){box.innerHTML='<div class="notice error">তালিকা লোড হয়নি: '+esc(error.message)+'</div>';return;}
- auctionApprovedRegistrations=(data||[]).filter(p=>p.profile?.is_active!==false);renderAuctionApprovedPlayers();
+ auctionApprovedRegistrations=(data||[]).filter(p=>p.profile?.is_active!==false&&!isAuctionTeamOfficial(p.profile_id,tournamentId));renderAuctionApprovedPlayers();
 }
 function renderAuctionApprovedPlayers(){
  const box=$("auctionApprovedPlayersPanel");if(!box)return;
@@ -1127,7 +1135,7 @@ function renderAuctionApprovedPlayers(){
  }
  const isAuctionAdmin=["admin","sub_admin"].includes(String(role).toLowerCase());
  const settings=auctionTournamentSettings||{base_price:100,initial_budget:10000,min_increment:100,max_squad_size:10};
- const playerOptions=auctionPlayers.filter(p=>String(p.tournament_id)===String(auctionTournamentId)&&["available","unsold"].includes(String(p.status||"").toLowerCase())).sort((a,b)=>(a.serial_no||0)-(b.serial_no||0)).map(p=>'<option value="'+p.id+'">'+(p.serial_no?("#"+p.serial_no+" · "):"")+(p.status==="unsold"?"[UNSOLD] · ":"")+esc(p.profile?.display_name||"Player")+'</option>').join("");
+ const playerOptions=auctionEligiblePlayers(auctionTournamentId).filter(p=>["available","unsold"].includes(String(p.status||"").toLowerCase())).sort((a,b)=>(a.serial_no||0)-(b.serial_no||0)).map(p=>'<option value="'+p.id+'">'+(p.serial_no?("#"+p.serial_no+" · "):"")+(p.status==="unsold"?"[UNSOLD] · ":"")+esc(p.profile?.display_name||"Player")+'</option>').join("");
  const profileOptions='<option value="">Not Assigned</option>'+players.map(p=>'<option value="'+p.id+'">'+esc(p.display_name||"Player")+'</option>').join("");
  const teamConfig=auctionTeams.map(t=>{
   const cfg=auctionTeamSettings.find(x=>String(x.team_id)===String(t.id))||{};
@@ -1136,11 +1144,11 @@ function renderAuctionApprovedPlayers(){
  const controlContent='<div class="head" style="margin:0 0 12px"><h3>Auction Control Center</h3><span class="pill gold">'+(auctionRoom?.room_status||"SETUP").toUpperCase()+'</span></div>'+(isAuctionAdmin?'<div class="card" style="background:#f8fbff;box-shadow:none;margin-bottom:12px"><h3>Tournament Auction Settings · Main Admin</h3><div class="form"><div class="field"><label>Base Price</label><input id="auctionBasePrice" type="number" min="0" value="'+Number(settings.base_price)+'"></div><div class="field"><label>Each Team Budget (Virtual Points)</label><input id="auctionInitialBudget" type="number" min="0" value="'+Number(settings.initial_budget)+'"></div><div class="field"><label>Minimum Bid Increase</label><input id="auctionMinIncrement" type="number" min="1" value="'+Number(settings.min_increment)+'"></div><div class="field"><label>Maximum Squad Size</label><input id="auctionMaxSquad" type="number" min="1" value="'+Number(settings.max_squad_size)+'"></div><div class="field full"><button class="btn green" onclick="saveAuctionTournamentSettings()">Save Auction Settings</button></div></div></div>':'');
  const budgetCards=auctionTeams.map(t=>{
   const cfg=auctionTeamSettings.find(x=>String(x.team_id)===String(t.id))||{};
-  const squad=auctionPlayers.filter(p=>String(p.tournament_id)===String(auctionTournamentId)&&String(p.team_id)===String(t.id)&&p.status==="sold");
+  const squad=auctionEligiblePlayers(auctionTournamentId).filter(p=>String(p.team_id)===String(t.id)&&p.status==="sold");
   return '<details class="item" style="display:block"><summary style="cursor:pointer;display:flex;align-items:center;gap:10px">'+(t.logo_url?'<img src="'+esc(t.logo_url)+'" style="width:38px;height:38px;object-fit:contain;border-radius:8px">':'<div class="avatar">🏆</div>')+'<span class="grow"><b>'+esc(t.name)+'</b><small>Budget Left: '+Number(cfg.budget_remaining??t.budget??0).toLocaleString()+' · Players: '+squad.length+'</small></span></summary><div style="margin-top:12px">'+(squad.map(p=>'<div class="item" style="padding:8px;margin-top:6px">'+(auctionPlayerPhoto(p)?'<img src="'+esc(auctionPlayerPhoto(p))+'" style="width:40px;height:40px;object-fit:cover;border-radius:50%">':'<div class="avatar">👤</div>')+'<div class="grow"><b>'+esc(p.profile?.display_name||"Player")+'</b><small>Sold: '+Number(p.sold_price||0).toLocaleString()+'</small></div></div>').join("")||'<small class="muted">এখনো কোনো Player কেনা হয়নি।</small>')+'</div></details>';
  }).join("");
  const budgetRank=[...auctionTeamSettings].sort((a,b)=>Number(b.budget_remaining||0)-Number(a.budget_remaining||0)).map((x,i)=>'<div class="item"><b>#'+(i+1)+'</b><div class="grow"><b>'+esc(x.team?.name||"Team")+'</b><small>Budget remaining</small></div><b>'+Number(x.budget_remaining||0).toLocaleString()+' pts</b></div>').join("");
- const soldRanking=auctionPlayers.filter(p=>String(p.tournament_id)===String(auctionTournamentId)&&p.status==="sold").sort((a,b)=>Number(b.sold_price||0)-Number(a.sold_price||0)).map((p,i)=>{const team=auctionTeams.find(t=>String(t.id)===String(p.team_id));return '<div class="item"><b>#'+(i+1)+'</b>'+(auctionPlayerPhoto(p)?'<img src="'+esc(auctionPlayerPhoto(p))+'" style="width:42px;height:42px;object-fit:cover;border-radius:50%">':'<div class="avatar">👤</div>')+'<div class="grow"><b>'+esc(p.profile?.display_name||"Player")+'</b><small>'+esc(team?.name||"Team")+' · Auction Serial #'+(p.serial_no||"—")+'</small></div><b>'+Number(p.sold_price||0).toLocaleString()+' pts</b></div>';}).join("");
+ const soldRanking=auctionEligiblePlayers(auctionTournamentId).filter(p=>p.status==="sold").sort((a,b)=>Number(b.sold_price||0)-Number(a.sold_price||0)).map((p,i)=>{const team=auctionTeams.find(t=>String(t.id)===String(p.team_id));return '<div class="item"><b>#'+(i+1)+'</b>'+(auctionPlayerPhoto(p)?'<img src="'+esc(auctionPlayerPhoto(p))+'" style="width:42px;height:42px;object-fit:cover;border-radius:50%">':'<div class="avatar">👤</div>')+'<div class="grow"><b>'+esc(p.profile?.display_name||"Player")+'</b><small>'+esc(team?.name||"Team")+' · Auction Serial #'+(p.serial_no||"—")+'</small></div><b>'+Number(p.sold_price||0).toLocaleString()+' pts</b></div>';}).join("");
  panel.innerHTML=controlContent;
  const liveLotContent='<div class="head" style="margin:0 0 10px"><h3>Live Auction Lot</h3><span class="pill">'+(auctionRoom?.room_status||"Setup")+'</span></div>'+(auctionRoom?.current_player_id?'<p class="muted">Current Lot: '+esc(auctionPlayers.find(p=>String(p.id)===String(auctionRoom.current_player_id))?.profile?.display_name||"Player")+' · Call: '+(["Bidding","1","2","3","Last Call"][auctionRoom.call_stage||0])+'</p>':'<p class="muted">এখনো কোনো Player Live করা হয়নি।</p>')+(isAuctionAdmin?'<div class="form"><div class="field"><label>Next Player</label><select id="auctionLotSelect"><option value="">Select Available / Unsold Player</option>'+playerOptions+'</select></div><div class="field"><label>Room Control</label><button class="btn green" onclick="startAuctionLot()">Start Selected Player</button></div></div>'+(auctionRoom?.room_status==="live"?'<button class="btn light" onclick="setAuctionRoomStatus(\'paused\')">Pause Auction</button>':'')+(auctionRoom?.room_status==="paused"?'<button class="btn green" onclick="setAuctionRoomStatus(\'live\')">Resume Auction</button>':''):'<div class="empty">এই Live Auction Lot শুধু Main Admin ও Sub Admin দেখতে পারবেন।</div>');
  lotPanel.innerHTML=liveLotContent;lotPanel.classList.toggle("hidden",!isAuctionAdmin);
@@ -1264,7 +1272,7 @@ function renderAuctionMatchCenter(){
  const root=$("auctionMatchCenter");if(!root)return;
  if(!auctionTournamentId){root.innerHTML='<div class="empty">Auction Tournament নির্বাচন করুন।</div>';return;}
  const isAdmin=["admin","sub_admin"].includes(String(role).toLowerCase());
- const sold=auctionPlayers.filter(p=>String(p.tournament_id)===String(auctionTournamentId)&&p.status==="sold");
+ const sold=auctionEligiblePlayers(auctionTournamentId).filter(p=>p.status==="sold");
  const squads=auctionTeams.map(t=>{const list=sold.filter(p=>String(p.team_id)===String(t.id)).slice(0,10);return '<details class="apf-squad"><summary>'+(t.logo_url?'<img src="'+esc(t.logo_url)+'">':'🏆')+' <b>'+esc(t.name)+'</b><span>'+list.length+'/10 Players</span></summary><div class="apf-squad-grid">'+(list.map(p=>'<div class="apf-player">'+(auctionPlayerPhoto(p)?'<img src="'+esc(auctionPlayerPhoto(p))+'">':'<span>👤</span>')+'<b>'+esc(p.profile?.display_name||"Player")+'</b><small>'+esc(p.profile?.efootball_id||"")+'</small></div>').join("")||'<small class="muted">Squad এখনো খালি।</small>')+'</div></details>';}).join("");
  const teamOpts='<option value="">Select Team</option>'+auctionTeams.map(t=>'<option value="'+t.id+'">'+esc(t.name)+'</option>').join("");
  const matchView=auctionArenaTab==="liveMatches"?"live":auctionArenaTab==="results"?"results":"draw";
@@ -3106,7 +3114,7 @@ $("standingList").innerHTML=`<div class="tablewrap"><table><thead><tr><th>#</th>
 
 // AUCTION ARENA
 const arenaPlayers = auctionTournamentId
-  ? auctionPlayers.filter(a=>String(a.tournament_id)===String(auctionTournamentId)).sort((a,b)=>(Number(a.serial_no||999999)-Number(b.serial_no||999999))||new Date(a.created_at)-new Date(b.created_at))
+  ? auctionEligiblePlayers(auctionTournamentId).sort((a,b)=>(Number(a.serial_no||999999)-Number(b.serial_no||999999))||new Date(a.created_at)-new Date(b.created_at))
   : [];
 const activeLotId=auctionRoom?.current_player_id||"";
 const roomLive=auctionRoom?.room_status==="live";
