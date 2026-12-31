@@ -716,12 +716,17 @@ function setupAuctionArenaTournamentSelect() {
 function speakAuctionAnnouncement(message){
   if(!("speechSynthesis" in window)||!message)return;
   try{
-    window.speechSynthesis.cancel();
+    const synth=window.speechSynthesis;
+    synth.cancel();
     const utterance=new SpeechSynthesisUtterance(String(message));
-    utterance.lang="en-US";
+    const voices=synth.getVoices();
+    const femaleVoicePattern=/zira|jenny|aria|ava|sara|samantha|victoria|karen|moira|tessa|susan|hazel|female|woman|google.*(us|uk).*english/i;
+    const preferred=voices.find(v=>femaleVoicePattern.test(v.name))||voices.find(v=>/^en[-_](US|GB|AU)/i.test(v.lang)&&!/male|david|mark|guy|ryan|daniel/i.test(v.name));
+    if(preferred){utterance.voice=preferred;utterance.lang=preferred.lang||"en-US";}
+    else utterance.lang="en-US";
     utterance.rate=0.92;
-    utterance.pitch=1;
-    window.speechSynthesis.speak(utterance);
+    utterance.pitch=1.12;
+    synth.speak(utterance);
   }catch(e){console.warn("Auction voice announcement:",e);}
 }
 let auctionLastCallSpokenSecond=null;
