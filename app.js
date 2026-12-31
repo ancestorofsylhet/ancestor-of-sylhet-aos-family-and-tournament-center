@@ -848,7 +848,19 @@ function isAuctionTeamOfficial(profileId,tournamentId){
  return (auctionTeamSettings||[]).some(x=>String(x.tournament_id)===String(tournamentId)&&(String(x.captain_id||"")===String(profileId)||String(x.manager_id||"")===String(profileId)));
 }
 function auctionEligiblePlayers(tournamentId){
- return auctionPlayers.filter(p=>String(p.tournament_id)===String(tournamentId)&&!isAuctionTeamOfficial(p.profile_id||p.profile?.id,tournamentId));
+ const approved=auctionApprovedRegistrations||[];
+ return auctionPlayers.filter(p=>{
+  if(String(p.tournament_id)!==String(tournamentId))return false;
+  const pid=String(p.profile_id||p.profile?.id||"");
+  const eid=String(p.efootball_id||p.profile?.efootball_id||"").trim().toLowerCase();
+  const isApproved=approved.some(r=>{
+   if(String(r.tournament_id)!==String(tournamentId))return false;
+   if(pid&&r.profile_id&&String(r.profile_id)===pid)return true;
+   const rid=String(r.efootball_id||r.profile?.efootball_id||"").trim().toLowerCase();
+   return !!eid&&!!rid&&eid===rid;
+  });
+  return isApproved&&!isAuctionTeamOfficial(p.profile_id||p.profile?.id,tournamentId);
+ });
 }
 
 async function loadAuctionTeams(tournamentId, shouldRender=true) {
@@ -868,8 +880,7 @@ async function loadAuctionTeams(tournamentId, shouldRender=true) {
     auctionTeams = (data || []).map(row => row.team).filter(team => team && team.id);
   }
   // Independent panels load in parallel so the approved list is not delayed.
-  const loads=[loadAuctionArenaData(tournamentId),loadAuctionPlayerFixtures(tournamentId)];
-  if(auctionArenaTab==="approvedPlayers")loads.push(loadAuctionApprovedPlayers(tournamentId));
+  const loads=[loadAuctionArenaData(tournamentId),loadAuctionPlayerFixtures(tournamentId),loadAuctionApprovedPlayers(tournamentId)];
   await Promise.all(loads);
   if (shouldRender) render();
 }
@@ -1293,6 +1304,7 @@ function renderAuctionApprovedPlayers(){
  setupPanel.classList.toggle("hidden",auctionArenaTab!=="teams");
  teamsPanel.classList.toggle("hidden",auctionArenaTab!=="squads");
  rankingPanel.classList.toggle("hidden",auctionArenaTab!=="ranking");
+ approvedPanel.classList.toggle("hidden",auctionArenaTab!=="approvedPlayers");
  $("auctionMatchCenter").classList.toggle("hidden",!["playerSquads","draw","liveMatches","results"].includes(auctionArenaTab));
  $("auctionChatPanel").classList.toggle("hidden",auctionArenaTab!=="control");
  liveDashboard.classList.toggle("hidden",auctionArenaTab!=="live");
