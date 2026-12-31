@@ -942,9 +942,15 @@ function syncAuctionVoicePresence(){
   Object.keys(auctionVoicePeers).forEach(id=>{if(!list.some(x=>x.user_id===id))closeAuctionVoicePeer(id);});
   renderAuctionVoiceStatus();
 }
+function isAuctionVoiceAllowed(){
+  const staff=["admin","sub_admin"].includes(String(role).toLowerCase());
+  const captain=auctionTeamSettings.some(x=>String(x.tournament_id)===String(auctionTournamentId)&&String(x.captain_id||"")===String(me?.id||""));
+  return !!me&&(staff||captain);
+}
 async function joinAuctionVoice(){
   if(!me)return openAuth();
   if(!auctionTournamentId)return msg("আগে Auction Tournament নির্বাচন করুন।","error");
+  if(!isAuctionVoiceAllowed())return msg("Voice Room-এ শুধু Admin এবং নির্ধারিত Team Captain প্রবেশ করতে পারবেন।","error");
   const tournament=tournaments.find(t=>String(t.id)===String(auctionTournamentId));
   if(!tournament||!String(tournament.type||"").toLowerCase().includes("auction"))return msg("Voice Room শুধু Auction Tournament-এর জন্য।","error");
   if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection)return msg("এই Browser-এ Voice Chat support করছে না। Chrome/Edge ও HTTPS ব্যবহার করুন।","error");
@@ -1006,7 +1012,7 @@ function renderAuctionVoiceStatus(){
   if(controls){
     controls.innerHTML=auctionVoiceJoined
       ?'<button class="btn '+(auctionVoiceMicMuted?"light":"green")+'" '+(auctionVoiceForcedMuted?"disabled":"")+' onclick="toggleAuctionVoiceMic()">'+(auctionVoiceForcedMuted?"Admin Muted":auctionVoiceMicMuted?"Unmute Mic":"Mute Mic")+'</button><button class="btn light" onclick="toggleAuctionVoiceSpeaker()">'+(auctionVoiceSpeakerMuted?"Unmute Speaker":"Mute Speaker")+'</button><button class="btn danger" onclick="leaveAuctionVoice()">Leave Voice</button>'
-      :'<button class="btn green" onclick="joinAuctionVoice()">Join Voice Room</button>';
+      :(isAuctionVoiceAllowed()?'<button class="btn green" onclick="joinAuctionVoice()">Join Voice Room</button>':'<small class="muted">🔒 Voice Room শুধু Admin ও Team Captain-এর জন্য।</small>');
   }
   if(list){
     const myProfile=players.find(p=>String(p.id)===String(me?.id));
