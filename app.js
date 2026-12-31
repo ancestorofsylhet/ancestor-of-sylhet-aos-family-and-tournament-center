@@ -202,7 +202,8 @@ async function doAuth(mode){
   await loadAll();
  }catch(error){
   console.error("Post-auth data loading failed:",error);
-  return msg("Login সফল হয়েছে, কিন্তু কিছু Website Data লোড হয়নি। পেজ Reload করে দেখুন।","error");
+  try{renderPlayerDashboard();}catch(profileError){console.error("Player dashboard render failed:",profileError);}
+  return msg("Login সফল হয়েছে। কিছু Data লোড হয়নি: "+(error?.message||"Unknown error")+"। My Dashboard আলাদাভাবে দেখুন।","error");
  }
  msg(mode==="signup"
   ?"Account তৈরি হয়েছে। Email এখনই Verify না করলেও ব্যবহার করতে পারবে; পরে My Dashboard থেকে Verify করতে পারবে।"
@@ -285,6 +286,7 @@ const memoryResult=await db.from("aos_memories").select("*").order("created_at",
 aosMemories=memoryResult.data||[];
 
 
+try{renderPlayerDashboard();}catch(profileError){console.error("Player dashboard render failed:",profileError);}
 render();
 }
 
