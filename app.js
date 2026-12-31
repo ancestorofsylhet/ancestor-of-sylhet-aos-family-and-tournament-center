@@ -468,11 +468,13 @@ async function createTournamentCardCanvas(data){
  x.fillStyle="rgba(255,255,255,.08)";x.beginPath();x.arc(1120,80,260,0,Math.PI*2);x.fill();
  x.fillStyle="#d5a638";x.fillRect(0,0,1200,14);
  // Official AOS logo is loaded from the existing public site-assets bucket.
- const logo=await loadCardPhoto("https://bzjecjlevbcrjgwkbadi.supabase.co/storage/v1/object/public/site-assets/branding/aos-logo");
+ const logoUrl="https://bzjecjlevbcrjgwkbadi.supabase.co/storage/v1/object/public/site-assets/branding/aos-logo?v="+Date.now();
+ const logo=await loadCardPhoto(logoUrl);
+ if(!logo)throw new Error("AOS Logo load হয়নি। Website Logo Storage-এর branding/aos-logo ফাইলটি পরীক্ষা করতে হবে।");
  x.save();
- x.fillStyle="#fff";cardRoundedRect(x,55,38,76,76,16);x.fill();
- if(logo){const scale=Math.min(66/logo.width,66/logo.height);const w=logo.width*scale,h=logo.height*scale;x.drawImage(logo,60+(66-w)/2,43+(66-h)/2,w,h);}
- else{x.fillStyle="#174b32";x.font="bold 28px Arial";x.textAlign="center";x.fillText("AOS",93,85);x.textAlign="left";}
+ x.fillStyle="#fff";cardRoundedRect(x,45,28,96,96,18);x.fill();
+ const logoScale=Math.min(86/logo.width,86/logo.height),logoW=logo.width*logoScale,logoH=logo.height*logoScale;
+ x.drawImage(logo,50+(86-logoW)/2,33+(86-logoH)/2,logoW,logoH);
  x.restore();
  x.fillStyle="#fff";x.font="bold 31px Arial";x.fillText("ANCESTOR OF SYLHET",155,75);
  x.fillStyle="#f2d17a";x.font="bold 21px Arial";x.fillText("OFFICIAL TOURNAMENT REGISTRATION",155,108);
