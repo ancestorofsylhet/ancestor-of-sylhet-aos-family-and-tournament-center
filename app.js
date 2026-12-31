@@ -431,21 +431,60 @@ async function downloadTournamentRegistrationCard(id){
  if(error||!r)return msg("Registration Card পাওয়া যায়নি।","error");
  const photoUrl=r.photo_path?db.storage.from("avatars").getPublicUrl(r.photo_path).data.publicUrl:null,logoUrl="https://bzjecjlevbcrjgwkbadi.supabase.co/storage/v1/object/public/site-assets/branding/aos-logo";
  const loadImage=url=>new Promise((resolve,reject)=>{const im=new Image();im.crossOrigin="anonymous";im.onload=()=>resolve(im);im.onerror=()=>reject(new Error("Image load failed"));im.src=url;});
+ const rounded=(ctx,x,y,w,h,radius,fill,stroke,lineWidth=1)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,radius);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.lineWidth=lineWidth;ctx.strokeStyle=stroke;ctx.stroke();}};
+ const fitText=(ctx,value,x,y,maxWidth,font,color)=>{ctx.font=font;ctx.fillStyle=color;let out=String(value??"—");while(ctx.measureText(out).width>maxWidth&&out.length>4)out=out.slice(0,-2)+"…";ctx.fillText(out,x,y);};
  try{
   await document.fonts.ready;
   const [photo,logo]=await Promise.all([loadImage(photoUrl),loadImage(logoUrl)]);
-  const canvas=document.createElement("canvas");canvas.width=1200;canvas.height=720;const c=canvas.getContext("2d");
-  c.fillStyle="#f7f8f3";c.fillRect(0,0,1200,720);c.fillStyle="#174b32";c.fillRect(0,0,1200,145);c.fillStyle="#d5a638";c.fillRect(0,140,1200,7);
-  c.drawImage(logo,42,28,88,88);c.fillStyle="#ffffff";c.font="bold 38px Arial";c.fillText("ANCESTOR OF SYLHET",155,76);c.font="22px 'Noto Sans Bengali', Arial";c.fillText("PLAYER TOURNAMENT REGISTRATION",155,112);
-  c.fillStyle="#ffffff";c.fillRect(65,185,340,440);c.strokeStyle="#d5a638";c.lineWidth=6;c.strokeRect(65,185,340,440);
-  const ratio=Math.max(340/photo.width,440/photo.height),sw=340/ratio,sh=440/ratio,sx=(photo.width-sw)/2,sy=(photo.height-sh)/2;c.drawImage(photo,sx,sy,sw,sh,65,185,340,440);
-  c.fillStyle="#30251d";c.font="bold 34px 'Noto Sans Bengali', Arial";c.fillText(String(r.player_name||"AOS Player").slice(0,28),455,245);c.font="bold 22px 'Noto Sans Bengali', Arial";c.fillStyle="#795238";c.fillText("TOURNAMENT",455,310);
-  c.fillStyle="#30251d";c.font="bold 30px 'Noto Sans Bengali', Arial";c.fillText(String(r.tournament?.name||"Tournament").slice(0,34),455,355);c.font="22px Arial";c.fillStyle="#5f6257";
-  c.fillText("Season: "+String(r.tournament?.season||"—"),455,405);c.fillText("eFootball ID: "+String(r.efootball_id||"—").slice(0,28),455,455);c.fillText("Device: "+String(r.device||"—").slice(0,28),455,505);c.fillText("Club: "+String(r.club_name||"—").slice(0,28),455,555);
-  c.fillStyle="#174b32";c.fillRect(455,585,340,54);c.fillStyle="#ffffff";c.font="bold 22px Arial";c.fillText(String(r.status||"pending").toUpperCase(),475,620);c.fillStyle="#795238";c.font="bold 20px 'Noto Sans Bengali', Arial";c.fillText("PLAY TOGETHER. GROW TOGETHER.",455,680);
+  const canvas=document.createElement("canvas");canvas.width=1400;canvas.height=900;const c=canvas.getContext("2d");
+  // Warm ivory base with AOS green-and-gold brand treatment.
+  const bg=c.createLinearGradient(0,0,1400,900);bg.addColorStop(0,"#fbfaf5");bg.addColorStop(1,"#eef3eb");c.fillStyle=bg;c.fillRect(0,0,1400,900);
+  c.save();c.globalAlpha=.055;c.translate(950,590);c.rotate(-.22);c.drawImage(logo,-260,-260,520,520);c.restore();
+  // Header band and gold trim.
+  const head=c.createLinearGradient(0,0,1400,150);head.addColorStop(0,"#103d2a");head.addColorStop(.58,"#1b593b");head.addColorStop(1,"#286b47");
+  c.fillStyle=head;c.fillRect(0,0,1400,178);
+  c.fillStyle="#d9b45b";c.fillRect(0,172,1400,7);
+  // Brand logo medallion.
+  c.save();c.shadowColor="rgba(0,0,0,.24)";c.shadowBlur=18;c.shadowOffsetY=5;
+  c.beginPath();c.arc(104,88,65,0,Math.PI*2);c.fillStyle="#fffdf6";c.fill();c.lineWidth=5;c.strokeStyle="#d8b35b";c.stroke();c.restore();
+  const pad=logo.width>logo.height?13:16,scale=Math.min(100/logo.width,100/logo.height);
+  const lw=logo.width*scale,lh=logo.height*scale;c.drawImage(logo,104-lw/2,88-lh/2,lw,lh);
+  c.fillStyle="#fff";c.font="bold 42px Arial";c.fillText("ANCESTOR OF SYLHET",198,78);
+  c.fillStyle="#f2d78f";c.font="bold 20px Arial";c.fillText("OFFICIAL TOURNAMENT PLAYER CARD",200,116);
+  c.fillStyle="rgba(255,255,255,.78)";c.font="17px Arial";c.fillText("PLAY TOGETHER. GROW TOGETHER.",200,146);
+  // Main card frame.
+  rounded(c,42,210,1316,635,30,"#fffefa","#e4d6b6",2);
+  // Player portrait panel.
+  rounded(c,76,244,430,548,24,"#edf1e8","#d6b76c",3);
+  c.save();c.beginPath();c.roundRect(91,259,400,518,17);c.clip();
+  const ratio=Math.max(400/photo.width,518/photo.height),sw=400/ratio,sh=518/ratio,sx=(photo.width-sw)/2,sy=(photo.height-sh)/2;
+  c.drawImage(photo,sx,sy,sw,sh,91,259,400,518);c.restore();
+  // Photo label ribbon.
+  rounded(c,112,722,358,42,12,"#16472f");
+  c.fillStyle="#fff";c.font="bold 18px Arial";c.textAlign="center";c.fillText("AOS REGISTERED PLAYER",291,750);c.textAlign="left";
+  // Details area.
+  c.fillStyle="#a17a2e";c.font="bold 17px Arial";c.fillText("PLAYER INFORMATION",552,278);
+  c.fillStyle="#173f2c";c.font="bold 39px 'Noto Sans Bengali', Arial";
+  let playerName=String(r.player_name||"AOS Player");while(c.measureText(playerName).width>740&&playerName.length>6)playerName=playerName.slice(0,-2)+"…";c.fillText(playerName,552,332);
+  c.fillStyle="#d8b45e";c.fillRect(552,356,770,3);
+  const detail=(label,value,y)=>{c.fillStyle="#8b7956";c.font="bold 15px Arial";c.fillText(label.toUpperCase(),556,y);c.fillStyle="#2d382f";c.font="bold 25px 'Noto Sans Bengali', Arial";fitText(c,value,556,y+38,720,"bold 25px 'Noto Sans Bengali', Arial","#2d382f");};
+  detail("TOURNAMENT",r.tournament?.name||"Tournament",414);
+  detail("SEASON",r.tournament?.season||"—",522);
+  detail("EFOOTBALL USER ID",r.efootball_id||"—",630);
+  // Device and club as paired detail tiles.
+  rounded(c,552,696,355,86,15,"#f2f5ed","#e1e7d9",1);
+  rounded(c,927,696,395,86,15,"#fbf5e7","#eadfbe",1);
+  c.fillStyle="#8b7956";c.font="bold 13px Arial";c.fillText("DEVICE",572,724);fitText(c,r.device||"—",572,760,315,"bold 21px Arial","#2d382f");
+  c.fillStyle="#8b7956";c.font="bold 13px Arial";c.fillText("CLUB",947,724);fitText(c,r.club_name||"—",947,760,350,"bold 21px 'Noto Sans Bengali', Arial","#2d382f");
+  // Status chip.
+  const status=String(r.status||"pending").toUpperCase(),approved=status==="APPROVED";
+  rounded(c,1080,226,242,48,24,approved?"#e5f2e8":"#fff2d8",approved?"#b8d5bf":"#e4ca8b",1);
+  c.fillStyle=approved?"#21643b":"#8b6320";c.font="bold 17px Arial";c.textAlign="center";c.fillText(status==="PENDING"?"PENDING APPROVAL":status,1201,257);c.textAlign="left";
+  // Footer.
+  c.fillStyle="#17472f";c.fillRect(42,814,1316,31);c.fillStyle="#f0d58b";c.font="bold 15px Arial";c.textAlign="center";c.fillText("ANCESTOR OF SYLHET  •  NOT JUST A CLUB, IT'S A FAMILY",700,835);c.textAlign="left";
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));if(!blob)throw new Error("Card image export failed");
-  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="AOS-"+String(r.tournament?.season||"Tournament").replace(/[^a-z0-9-]/gi,"-")+"-Registration-Card.png";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
- }catch(e){msg("Card তৈরি হয়নি। ছবি ও Logo লোড হচ্ছে কি না পরীক্ষা করুন।","error");}
+  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="AOS-"+String(r.tournament?.season||"Tournament").replace(/[^a-z0-9-]/gi,"-")+"-Player-Card.png";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+ }catch(e){console.error("Registration card export:",e);msg("Card তৈরি হয়নি। Player Photo ও AOS Logo লোড হচ্ছে কি না পরীক্ষা করুন।","error");}
 }
 async function renderTournamentRegistrationApprovals(){
  const box=$("tournamentRegistrationApprovalList");if(!box)return;
