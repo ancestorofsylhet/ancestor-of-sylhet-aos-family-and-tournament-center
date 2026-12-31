@@ -430,28 +430,95 @@ async function registerTournamentCard(){
  finally{if(button){button.disabled=false;button.textContent="Register & Create Player Card";}}
 }
 
-function loadCardPhoto(url){return new Promise(resolve=>{const img=new Image();img.crossOrigin="anonymous";img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src=url;});}
-async function createTournamentCardCanvas(data){
- const canvas=document.createElement("canvas");canvas.width=1200;canvas.height=700;const x=canvas.getContext("2d"),bg=x.createLinearGradient(0,0,1200,700);
- bg.addColorStop(0,"#174b32");bg.addColorStop(.62,"#236641");bg.addColorStop(1,"#795238");x.fillStyle=bg;x.fillRect(0,0,1200,700);
- x.fillStyle="rgba(255,255,255,.08)";x.beginPath();x.arc(1120,80,260,0,Math.PI*2);x.fill();x.fillStyle="#d5a638";x.fillRect(0,0,1200,14);
- x.fillStyle="#fff";x.font="bold 34px Arial";x.fillText("ANCESTOR OF SYLHET",60,82);x.fillStyle="#f2d17a";x.font="bold 23px Arial";x.fillText("OFFICIAL TOURNAMENT REGISTRATION",60,122);
- x.fillStyle="#fff";x.font="bold 48px Arial";x.fillText(String(data.tournament?.name||"TOURNAMENT").slice(0,30),60,202);x.fillStyle="#f2d17a";x.font="bold 25px Arial";x.fillText("PLAYER REGISTRATION CARD",60,248);
- x.fillStyle="rgba(255,255,255,.12)";x.fillRect(55,285,1090,330);const photo=await loadCardPhoto(data.avatar_url);
- if(photo){x.save();x.beginPath();x.roundRect(90,330,270,270,22);x.clip();const scale=Math.max(270/photo.width,270/photo.height),w=photo.width*scale,h=photo.height*scale;x.drawImage(photo,90+(270-w)/2,330+(270-h)/2,w,h);x.restore();}
- else{x.fillStyle="#fff";x.font="bold 90px Arial";x.fillText(String(data.display_name||"P")[0].toUpperCase(),190,495);}
- const left=410;x.fillStyle="#f2d17a";x.font="bold 20px Arial";x.fillText("PLAYER NAME",left,352);x.fillStyle="#fff";x.font="bold 40px Arial";x.fillText(String(data.display_name||"").slice(0,28),left,400);
- [["DEVICE",data.device],["eFOOTBALL USER ID",data.efootball_id],["CLUB NAME",data.club_name]].forEach((d,i)=>{const y=465+i*58;x.fillStyle="#f2d17a";x.font="bold 17px Arial";x.fillText(d[0],left,y);x.fillStyle="#fff";x.font="bold 25px Arial";x.fillText(String(d[1]||"").slice(0,35),left+260,y);});
- x.fillStyle="#fff";x.font="bold 20px Arial";x.fillText("AOS TOURNAMENT CENTER",60,665);x.fillStyle="#f2d17a";x.textAlign="right";x.fillText(String(data.tournament?.season||"PLAY • COMPETE • ACHIEVE"),1140,665);x.textAlign="left";return canvas;
+function loadCardPhoto(url){
+ return new Promise(resolve=>{
+  if(!url)return resolve(null);
+  const img=new Image();
+  img.crossOrigin="anonymous";
+  img.onload=()=>resolve(img);
+  img.onerror=()=>resolve(null);
+  img.src=url;
+ });
 }
-async function showTournamentCard(data){currentTournamentCard=data;const box=$("tournamentCardResult"),img=$("tournamentCardPreview");if(!box||!img)return;const canvas=await createTournamentCardCanvas(data);img.src=canvas.toDataURL("image/png");box.classList.remove("hidden");}
-async function downloadTournamentCard(){if(!currentTournamentCard)return msg("আগে Registration করে Card তৈরি করুন।","error");const canvas=await createTournamentCardCanvas(currentTournamentCard),link=document.createElement("a");link.download="AOS-Tournament-Card.png";link.href=canvas.toDataURL("image/png");link.click();}
+function cardRoundedRect(ctx,x,y,w,h,r){
+ const radius=Math.min(r,w/2,h/2);
+ ctx.beginPath();
+ ctx.moveTo(x+radius,y);
+ ctx.arcTo(x+w,y,x+w,y+h,radius);
+ ctx.arcTo(x+w,y+h,x,y+h,radius);
+ ctx.arcTo(x,y+h,x,y,radius);
+ ctx.arcTo(x,y,x+w,y,radius);
+ ctx.closePath();
+}
+async function createTournamentCardCanvas(data){
+ const canvas=document.createElement("canvas");
+ canvas.width=1200;canvas.height=700;
+ const x=canvas.getContext("2d");
+ if(!x)throw new Error("এই Browser-এ Card Canvas চালু করা যাচ্ছে না।");
+ const bg=x.createLinearGradient(0,0,1200,700);
+ bg.addColorStop(0,"#174b32");bg.addColorStop(.62,"#236641");bg.addColorStop(1,"#795238");
+ x.fillStyle=bg;x.fillRect(0,0,1200,700);
+ x.fillStyle="rgba(255,255,255,.08)";x.beginPath();x.arc(1120,80,260,0,Math.PI*2);x.fill();
+ x.fillStyle="#d5a638";x.fillRect(0,0,1200,14);
+ // Official AOS logo is loaded from the existing public site-assets bucket.
+ const logo=await loadCardPhoto("https://bzjecjlevbcrjgwkbadi.supabase.co/storage/v1/object/public/site-assets/branding/aos-logo");
+ x.save();
+ x.fillStyle="#fff";cardRoundedRect(x,55,38,76,76,16);x.fill();
+ if(logo){const scale=Math.min(66/logo.width,66/logo.height);const w=logo.width*scale,h=logo.height*scale;x.drawImage(logo,60+(66-w)/2,43+(66-h)/2,w,h);}
+ else{x.fillStyle="#174b32";x.font="bold 28px Arial";x.textAlign="center";x.fillText("AOS",93,85);x.textAlign="left";}
+ x.restore();
+ x.fillStyle="#fff";x.font="bold 31px Arial";x.fillText("ANCESTOR OF SYLHET",155,75);
+ x.fillStyle="#f2d17a";x.font="bold 21px Arial";x.fillText("OFFICIAL TOURNAMENT REGISTRATION",155,108);
+ x.fillStyle="#fff";x.font="bold 44px Arial";x.fillText(String(data.tournament?.name||"TOURNAMENT").slice(0,32),60,202);
+ x.fillStyle="#f2d17a";x.font="bold 24px Arial";x.fillText("PLAYER REGISTRATION CARD",60,248);
+ x.fillStyle="rgba(255,255,255,.12)";cardRoundedRect(x,55,285,1090,330,22);x.fill();
+ const photo=await loadCardPhoto(data.avatar_url);
+ if(photo){
+  x.save();cardRoundedRect(x,90,330,270,270,22);x.clip();
+  const scale=Math.max(270/photo.width,270/photo.height),w=photo.width*scale,h=photo.height*scale;
+  x.drawImage(photo,90+(270-w)/2,330+(270-h)/2,w,h);x.restore();
+ }else{
+  x.fillStyle="#fff";x.font="bold 90px Arial";x.textAlign="center";x.fillText(String(data.display_name||"P")[0].toUpperCase(),225,495);x.textAlign="left";
+ }
+ const left=410;
+ x.fillStyle="#f2d17a";x.font="bold 20px Arial";x.fillText("PLAYER NAME",left,352);
+ x.fillStyle="#fff";x.font="bold 38px Arial";x.fillText(String(data.display_name||"").slice(0,28),left,400);
+ [["DEVICE",data.device],["eFOOTBALL USER ID",data.efootball_id],["CLUB NAME",data.club_name]].forEach((d,i)=>{
+  const y=465+i*58;x.fillStyle="#f2d17a";x.font="bold 17px Arial";x.fillText(d[0],left,y);
+  x.fillStyle="#fff";x.font="bold 24px Arial";x.fillText(String(d[1]||"").slice(0,35),left+260,y);
+ });
+ // AOS brand mark is repeated in the footer so every exported card stays branded.
+ x.fillStyle="#fff";x.font="bold 19px Arial";x.fillText("AOS  •  PLAY TOGETHER. GROW TOGETHER.",60,665);
+ x.fillStyle="#f2d17a";x.textAlign="right";x.font="bold 18px Arial";
+ x.fillText(String(data.tournament?.season||"AOS TOURNAMENT CENTER"),1140,665);x.textAlign="left";
+ return canvas;
+}
+async function showTournamentCard(data){
+ currentTournamentCard=data;
+ const box=$("tournamentCardResult"),img=$("tournamentCardPreview");
+ if(!box||!img)throw new Error("Card Preview area পাওয়া যায়নি।");
+ const canvas=await createTournamentCardCanvas(data);
+ img.src=canvas.toDataURL("image/png");
+ box.classList.remove("hidden");
+}
+async function downloadTournamentCard(){
+ if(!currentTournamentCard)return msg("আগে Registration করে Card তৈরি করুন।","error");
+ try{
+  const canvas=await createTournamentCardCanvas(currentTournamentCard),link=document.createElement("a");
+  link.download="AOS-Tournament-Card.png";link.href=canvas.toDataURL("image/png");link.click();
+ }catch(error){msg("Card Download হয়নি: "+(error.message||"Unknown error"),"error");}
+}
 async function shareTournamentCard(){
  if(!currentTournamentCard)return msg("আগে Registration করে Card তৈরি করুন।","error");
- const canvas=await createTournamentCardCanvas(currentTournamentCard),blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));if(!blob)return msg("Card image তৈরি করা যায়নি।","error");
- const file=new File([blob],"AOS-Tournament-Card.png",{type:"image/png"});
- if(navigator.share&&navigator.canShare?.({files:[file]})){try{await navigator.share({title:"AOS Tournament Registration Card",text:currentTournamentCard.tournament?.name||"AOS Tournament",files:[file]});}catch(error){if(error.name!=="AbortError")msg("Share করা যায়নি। Download করে Share করুন।","error");}}
- else{await downloadTournamentCard();msg("এই Browser-এ direct Share নেই। Card Download হয়েছে—এখন Share করতে পারবেন।","notice");}
+ try{
+  const canvas=await createTournamentCardCanvas(currentTournamentCard),blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+  if(!blob)throw new Error("Card image তৈরি করা যায়নি।");
+  const file=new File([blob],"AOS-Tournament-Card.png",{type:"image/png"});
+  if(navigator.share&&navigator.canShare?.({files:[file]})){
+   try{await navigator.share({title:"AOS Tournament Registration Card",text:currentTournamentCard.tournament?.name||"AOS Tournament",files:[file]});}
+   catch(error){if(error.name!=="AbortError")msg("Share করা যায়নি। Download করে Share করুন।","error");}
+  }else{await downloadTournamentCard();msg("এই Browser-এ direct Share নেই। Card Download হয়েছে—এখন Share করতে পারবেন।","notice");}
+ }catch(error){msg("Card Share হয়নি: "+(error.message||"Unknown error"),"error");}
 }
 async function viewSavedTournamentCard(tournamentId){
  if(!me)return openAuth();const tournament=tournaments.find(t=>String(t.id)===String(tournamentId)),p=players.find(x=>String(x.id)===String(me.id));
