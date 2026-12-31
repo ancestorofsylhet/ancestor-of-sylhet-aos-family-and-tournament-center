@@ -2620,7 +2620,7 @@ async function uploadProfilePhoto(){
   const filePath=me.id+"/profile-"+Date.now()+"."+extension;
   const {error:uploadError}=await db.storage.from("avatars").upload(filePath,file,{cacheControl:"0",upsert:false,contentType:file.type});if(uploadError)throw uploadError;
   const avatarUrl=db.storage.from("avatars").getPublicUrl(filePath).data?.publicUrl;if(!avatarUrl)throw new Error("Photo URL তৈরি হয়নি।");
-  const p=players.find(x=>String(x.id)===String(me.id))||{};
+  const p=players.find(x=>String(x.id)===String(me.id))||currentProfile||{};
   const {error:profileError}=await db.rpc("aos_save_my_profile",{p_display_name:p.display_name||null,p_efootball_id:p.efootball_id||null,p_device:p.device||null,p_club_name:p.club_name||"Ancestor of Sylhet",p_avatar_url:avatarUrl});
   if(profileError)throw profileError;
   msg("Profile Photo সফলভাবে পরিবর্তন হয়েছে। Admin Approval লাগবে না।","success");await loadAll();
@@ -2793,9 +2793,9 @@ const teamIds=[...new Set([
       <p class="muted">নিজের Player Name, eFootball ID, Device, Club Name ও Photo নিজেই Update করতে পারবে। কোনো Admin Approval লাগবে না।</p>
       <div class="field">
         <label>Profile Photo</label>
-        <input id="profilePhotoFile" type="file" accept="image/*" onchange="previewSelectedProfilePhoto()">
+        <input id="profilePhotoFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif" onchange="previewSelectedProfilePhoto();uploadProfilePhoto()">
          <div id="profilePhotoPreview" style="margin-top:10px"></div>
-        <button class="btn light" style="margin-top:8px" onclick="uploadProfilePhoto()">Upload Photo</button>
+        <small class="muted" style="display:block;margin-top:8px">ছবি নির্বাচন করলেই স্বয়ংক্রিয়ভাবে Upload হবে। JPG, PNG, WEBP বা GIF · সর্বোচ্চ 5 MB।</small>
       </div>
 
       <div class="form" style="margin-top:14px">
