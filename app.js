@@ -731,9 +731,35 @@ function speakAuctionAnnouncement(message){
 }
 let auctionLastCallSpokenSecond=null;
 let auctionLastAnnouncedPlayer="";
+let auctionBidAnnouncementChannel=null;
+let auctionBidAnnouncementTournamentId="";
+const auctionAnnouncedBidIds=new Set();
+function ensureAuctionBidAnnouncements(tournamentId){
+ if(!tournamentId||!db)return;
+ if(auctionBidAnnouncementChannel&&auctionBidAnnouncementTournamentId===String(tournamentId))return;
+ if(auctionBidAnnouncementChannel){db.removeChannel(auctionBidAnnouncementChannel);auctionBidAnnouncementChannel=null;}
+ auctionBidAnnouncementTournamentId=String(tournamentId);
+ auctionBidAnnouncementChannel=db.channel("aos-auction-bid-voice-"+String(tournamentId))
+  .on("postgres_changes",{event:"INSERT",schema:"public",table:"auction_bids"},payload=>{
+   const bid=payload.new||{};
+   const player=auctionPlayers.find(p=>String(p.id)===String(bid.auction_player_id));
+   if(!player||String(player.tournament_id)!==String(tournamentId))return;
+   const bidId=String(bid.id||[bid.auction_player_id,bid.team_id,bid.amount,bid.created_at].join(":"));
+   if(auctionAnnouncedBidIds.has(bidId))return;
+   auctionAnnouncedBidIds.add(bidId);
+   if(auctionAnnouncedBidIds.size>150)auctionAnnouncedBidIds.clear();
+   const team=auctionTeams.find(t=>String(t.id)===String(bid.team_id))||teams.find(t=>String(t.id)===String(bid.team_id));
+   const teamName=team?.name||"A team";
+   const playerName=player.profile?.display_name||"the player";
+   const amount=Number(bid.amount||0).toLocaleString("en-US");
+   speakAuctionAnnouncement(teamName+" bids "+amount+" for "+playerName+".");
+  })
+  .subscribe(status=>{if(status==="CHANNEL_ERROR"||status==="TIMED_OUT")console.warn("Auction bid voice realtime status:",status);});
+}
 
 async function loadAuctionArenaData(tournamentId) {
   if (!tournamentId) return;
+  ensureAuctionBidAnnouncements(tournamentId);
   const [settings,teamSettings,room,chat] = await Promise.all([
     db.from("auction_tournament_settings").select("*").eq("tournament_id",tournamentId).maybeSingle(),
     db.from("auction_team_settings").select("*,team:teams(id,name,logo_url,captain_id)").eq("tournament_id",tournamentId),
