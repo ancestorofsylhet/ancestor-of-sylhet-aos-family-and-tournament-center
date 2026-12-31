@@ -818,8 +818,29 @@ footer{color:#849477}
 #authModal .row .btn{flex:1}
 #authModal .muted{color:#aab99a}
 </style>
+<style id="aos-restored-header">
+.aos-site-header{height:72px;padding:0 max(14px,calc((100% - 1240px)/2));display:flex;align-items:center;gap:14px;position:sticky;top:0;z-index:25;background:rgba(20,68,44,.98);border-bottom:1px solid #d5a63866;color:#fff;box-shadow:0 8px 24px #173b261f}
+.aos-menu-button{width:42px;height:42px;flex:0 0 42px;border:1px solid #d5a63888;border-radius:12px;background:#ffffff12;color:#f5e6b6;font-size:21px}
+.aos-site-header .brand{min-width:0;flex:1}
+.aos-site-header .brand>div:last-child{line-height:1.35}
+.aos-site-header .header-account{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.aos-site-header #authBtn{white-space:nowrap;padding:10px 15px}
+@media(max-width:600px){.aos-site-header{height:64px;padding:0 10px;gap:8px}.aos-menu-button{width:36px;height:36px;flex-basis:36px}.aos-site-header .brand{font-size:9px;gap:6px}.aos-site-header .brand small{font-size:7px;letter-spacing:.6px}.aos-site-header .brand-logo,.aos-site-header .crest{width:35px;height:35px;border-radius:10px}.aos-site-header .header-account{gap:5px}.aos-site-header #authBtn{padding:8px 10px;font-size:10px}}
+</style>
 </head>
 <body>
+<header class="aos-site-header">
+  <button type="button" id="sidebarMenuBtn" class="aos-menu-button" onclick="toggleAOSSidebar()" aria-label="Open navigation" aria-expanded="false">☰</button>
+  <div class="brand">
+    <img id="siteLogo" class="brand-logo hidden" alt="Ancestor Of Sylhet logo">
+    <div id="siteLogoFallback" class="crest">AOS</div>
+    <div>ANCESTOR OF SYLHET<small>PLAY TOGETHER. GROW TOGETHER.</small></div>
+  </div>
+  <div class="header-account">
+    <div id="userLabel" class="header-user"><span class="header-guest-avatar">👤</span><span class="header-user-name">Guest</span></div>
+    <button type="button" class="btn" id="authBtn" onclick="openAuth()">Login</button>
+  </div>
+</header>
 <div id="sidebarShade" class="sidebar-shade" onclick="toggleAOSSidebar(false)"></div>
 <aside id="aosSidebar" class="aos-sidebar" aria-label="AOS website navigation">
   <div class="sidebar-heading"><span> AOS MENU </span><button type="button" onclick="toggleAOSSidebar(false)" aria-label="Close menu">×</button></div>
