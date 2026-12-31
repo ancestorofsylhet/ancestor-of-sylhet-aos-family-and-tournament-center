@@ -531,7 +531,7 @@ function setupAuctionArenaTournamentSelect() {
     tabs.id="auctionManagementTabs";
     tabs.className="apf-tabs auction-arena-main-tabs";
     tabs.style.margin="10px 0 14px";
-    tabs.innerHTML='<button class="auction-dashboard-tab" data-tab="live" onclick="setAuctionArenaTab(this.dataset.tab)">📡 LIVE AUCTION DASHBOARD</button><button data-tab="registration" onclick="setAuctionArenaTab(this.dataset.tab)">📝 Player Registration</button><button data-tab="control" onclick="setAuctionArenaTab(this.dataset.tab)">⚙️ Auction Control Center</button><button data-tab="teams" onclick="setAuctionArenaTab(this.dataset.tab)">👥 Captain / Manager & Team Budget Setup</button><button data-tab="squads" onclick="setAuctionArenaTab(this.dataset.tab)">🏆 Teams, Budgets & Squads</button><button data-tab="ranking" onclick="setAuctionArenaTab(this.dataset.tab)">📊 Player Auction Ranking</button><button data-tab="playerSquads" onclick="setAuctionArenaTab(this.dataset.tab)">👥 Team Squads</button><button data-tab="draw" onclick="setAuctionArenaTab(this.dataset.tab)">🎯 Fixture Draw</button><button data-tab="liveMatches" onclick="setAuctionArenaTab(this.dataset.tab)">🔴 Live Matches</button><button data-tab="results" onclick="setAuctionArenaTab(this.dataset.tab)">📋 Results & Review</button>';
+    tabs.innerHTML='<button class="auction-dashboard-tab" data-tab="live" onclick="setAuctionArenaTab(this.dataset.tab)">📡 LIVE AUCTION DASHBOARD</button><button data-tab="control" onclick="setAuctionArenaTab(this.dataset.tab)">⚙️ Auction Control Center</button><button data-tab="teams" onclick="setAuctionArenaTab(this.dataset.tab)">👥 Captain / Manager & Team Budget Setup</button><button data-tab="squads" onclick="setAuctionArenaTab(this.dataset.tab)">🏆 Teams, Budgets & Squads</button><button data-tab="ranking" onclick="setAuctionArenaTab(this.dataset.tab)">📊 Player Auction Ranking</button><button data-tab="playerSquads" onclick="setAuctionArenaTab(this.dataset.tab)">👥 Team Squads</button><button data-tab="draw" onclick="setAuctionArenaTab(this.dataset.tab)">🎯 Fixture Draw</button><button data-tab="liveMatches" onclick="setAuctionArenaTab(this.dataset.tab)">🔴 Live Matches</button><button data-tab="results" onclick="setAuctionArenaTab(this.dataset.tab)">📋 Results & Review</button>';
   }
   const makePanel=(id)=>{let el=$(id);if(!el){el=document.createElement("div");el.id=id;el.className="card";el.style.marginBottom="14px";}return el;};
   const panel=makePanel("auctionControlPanel");
@@ -540,7 +540,6 @@ function setupAuctionArenaTournamentSelect() {
   const rankingPanel=makePanel("auctionRankingPanel");
   const matchPanel=makePanel("auctionMatchCenter");
   const chatPanel=makePanel("auctionChatPanel");
-  const registrationPanel=makePanel("auctionRegistrationPanel");
   if(!liveDashboard){
     liveDashboard=document.createElement("div");
     liveDashboard.id="auctionLiveDashboard";
@@ -891,7 +890,7 @@ function setAuctionArenaTab(tab){
  renderAuctionControlPanel();
 }
 function renderAuctionControlPanel(){
- const nav=$("auctionManagementTabs"),panel=$("auctionControlPanel"),setupPanel=$("auctionTeamSetupPanel"),teamsPanel=$("auctionTeamsPublic"),rankingPanel=$("auctionRankingPanel"),liveDashboard=$("auctionLiveDashboard"),registrationPanel=$("auctionRegistrationPanel");
+ const nav=$("auctionManagementTabs"),panel=$("auctionControlPanel"),setupPanel=$("auctionTeamSetupPanel"),teamsPanel=$("auctionTeamsPublic"),rankingPanel=$("auctionRankingPanel"),liveDashboard=$("auctionLiveDashboard");
  if(!nav||!panel||!setupPanel||!teamsPanel||!rankingPanel||!liveDashboard)return;
  nav.querySelectorAll("button").forEach(b=>b.classList.toggle("active",b.dataset.tab===auctionArenaTab));
  if(!auctionTournamentId){
@@ -919,7 +918,7 @@ function renderAuctionControlPanel(){
   const cfg=auctionTeamSettings.find(x=>String(x.team_id)===String(t.id))||{};
   return '<div class="item" style="display:block"><div style="display:flex;align-items:center;gap:10px">'+(t.logo_url?'<img src="'+esc(t.logo_url)+'" style="width:42px;height:42px;object-fit:contain;border-radius:10px">':'<div class="avatar">🏆</div>')+'<div class="grow"><b>'+esc(t.name)+'</b><small>Remaining Budget: '+Number(cfg.budget_remaining??t.budget??0).toLocaleString()+' pts</small></div></div>'+(isMainAdmin?'<div class="form" style="margin-top:12px"><div class="field"><label>Team Budget (Virtual Points)</label><input id="auctionBudget-'+t.id+'" type="number" min="0" value="'+Number(cfg.budget_total??settings.initial_budget)+'"></div><div class="field"><label>Captain</label><select id="auctionCaptain-'+t.id+'">'+profileOptions+'</select></div><div class="field"><label>Manager</label><select id="auctionManager-'+t.id+'">'+profileOptions+'</select></div><div class="field"><button class="btn green" onclick="configureAuctionTeam(\''+t.id+'\')">Save Team Access</button></div></div>':'')+'</div>';
  }).join("");
- const controlContent='<div class="head" style="margin:0 0 12px"><h3>Auction Control Center</h3><span class="pill gold">'+(auctionRoom?.room_status||"SETUP").toUpperCase()+'</span></div>'+(isMainAdmin?'<div class="card" style="background:#f8fbff;box-shadow:none;margin-bottom:12px"><h3>Tournament Auction Settings · Main Admin</h3><div class="form"><div class="field"><label>Base Price</label><input id="auctionBasePrice" type="number" min="0" value="'+Number(settings.base_price)+'"></div><div class="field"><label>Each Team Budget (Virtual Points)</label><input id="auctionInitialBudget" type="number" min="0" value="'+Number(settings.initial_budget)+'"></div><div class="field"><label>Minimum Bid Increase</label><input id="auctionMinIncrement" type="number" min="1" value="'+Number(settings.min_increment)+'"></div><div class="field"><label>Maximum Squad Size</label><input id="auctionMaxSquad" type="number" min="1" value="'+Number(settings.max_squad_size)+'"></div><div class="field full"><button class="btn green" onclick="saveAuctionTournamentSettings()">Save Auction Settings</button><button class="btn light" onclick="syncAuctionRegistration()">Sync Registered Players to Auction Pool</button></div></div></div>':'')+'<div class="card" style="background:#f8fbff;box-shadow:none;margin-top:12px"><div class="head" style="margin:0 0 10px"><h3>Live Auction Lot</h3><span class="pill">'+(auctionRoom?.room_status||"Setup")+'</span></div>'+(auctionRoom?.current_player_id?'<p class="muted">Current Lot: '+esc(auctionPlayers.find(p=>String(p.id)===String(auctionRoom.current_player_id))?.profile?.display_name||"Player")+' · Call: '+(["Bidding","1","2","3","Last Call"][auctionRoom.call_stage||0])+'</p>':'<p class="muted">এখনো কোনো Player Live করা হয়নি।</p>')+(staff?'<div class="form"><div class="field"><label>Next Player</label><select id="auctionLotSelect"><option value="">Select Available Player</option>'+playerOptions+'</select></div><div class="field"><label>Room Control</label><button class="btn green" onclick="startAuctionLot()">Start Selected Player</button></div></div>'+(auctionRoom?.room_status==="live"?'<button class="btn light" onclick="setAuctionRoomStatus(\'paused\')">Pause Auction</button>':'')+(auctionRoom?.room_status==="paused"?'<button class="btn green" onclick="setAuctionRoomStatus(\'live\')">Resume Auction</button>':''):'')+'</div>';
+ const controlContent='<div class="head" style="margin:0 0 12px"><h3>Auction Control Center</h3><span class="pill gold">'+(auctionRoom?.room_status||"SETUP").toUpperCase()+'</span></div>'+(isMainAdmin?'<div class="card" style="background:#f8fbff;box-shadow:none;margin-bottom:12px"><h3>Tournament Auction Settings · Main Admin</h3><div class="form"><div class="field"><label>Base Price</label><input id="auctionBasePrice" type="number" min="0" value="'+Number(settings.base_price)+'"></div><div class="field"><label>Each Team Budget (Virtual Points)</label><input id="auctionInitialBudget" type="number" min="0" value="'+Number(settings.initial_budget)+'"></div><div class="field"><label>Minimum Bid Increase</label><input id="auctionMinIncrement" type="number" min="1" value="'+Number(settings.min_increment)+'"></div><div class="field"><label>Maximum Squad Size</label><input id="auctionMaxSquad" type="number" min="1" value="'+Number(settings.max_squad_size)+'"></div><div class="field full"><button class="btn green" onclick="saveAuctionTournamentSettings()">Save Auction Settings</button></div></div></div>':'')+'<div class="card" style="background:#f8fbff;box-shadow:none;margin-top:12px"><div class="head" style="margin:0 0 10px"><h3>Live Auction Lot</h3><span class="pill">'+(auctionRoom?.room_status||"Setup")+'</span></div>'+(auctionRoom?.current_player_id?'<p class="muted">Current Lot: '+esc(auctionPlayers.find(p=>String(p.id)===String(auctionRoom.current_player_id))?.profile?.display_name||"Player")+' · Call: '+(["Bidding","1","2","3","Last Call"][auctionRoom.call_stage||0])+'</p>':'<p class="muted">এখনো কোনো Player Live করা হয়নি।</p>')+(staff?'<div class="form"><div class="field"><label>Next Player</label><select id="auctionLotSelect"><option value="">Select Available Player</option>'+playerOptions+'</select></div><div class="field"><label>Room Control</label><button class="btn green" onclick="startAuctionLot()">Start Selected Player</button></div></div>'+(auctionRoom?.room_status==="live"?'<button class="btn light" onclick="setAuctionRoomStatus(\'paused\')">Pause Auction</button>':'')+(auctionRoom?.room_status==="paused"?'<button class="btn green" onclick="setAuctionRoomStatus(\'live\')">Resume Auction</button>':''):'')+'</div>';
  const budgetCards=auctionTeams.map(t=>{
   const cfg=auctionTeamSettings.find(x=>String(x.team_id)===String(t.id))||{};
   const squad=auctionPlayers.filter(p=>String(p.tournament_id)===String(auctionTournamentId)&&String(p.team_id)===String(t.id)&&p.status==="sold");
@@ -944,147 +943,6 @@ function renderAuctionControlPanel(){
  renderAuctionMatchCenter();renderAuctionChat();startAuctionCallTicker();
 }
 
-async function loadAuctionCardImage(url){
- if(!url)return null;
- return new Promise(resolve=>{
-  const img=new Image();img.crossOrigin="anonymous";
-  img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src=url;
- });
-}
-async function downloadAuctionRegistrationCard(registration,profile,tournament){
- const canvas=document.createElement("canvas");canvas.width=1200;canvas.height=760;
- const ctx=canvas.getContext("2d");
- const bg=ctx.createLinearGradient(0,0,1200,760);bg.addColorStop(0,"#123d29");bg.addColorStop(1,"#765037");
- ctx.fillStyle=bg;ctx.fillRect(0,0,1200,760);
- ctx.strokeStyle="#e2bd59";ctx.lineWidth=8;ctx.strokeRect(25,25,1150,710);
- ctx.strokeStyle="#ffffff35";ctx.lineWidth=2;ctx.strokeRect(43,43,1114,674);
- const logoUrl=db.storage.from("site-assets").getPublicUrl("branding/aos-logo").data.publicUrl;
- const [logo,avatar]=await Promise.all([loadAuctionCardImage(logoUrl),loadAuctionCardImage(profile.avatar_url)]);
- if(logo){const w=130,h=130;ctx.fillStyle="#fff";ctx.beginPath();ctx.roundRect(535,65,w,h,22);ctx.fill();ctx.save();ctx.beginPath();ctx.roundRect(542,72,w-14,h-14,16);ctx.clip();ctx.drawImage(logo,542,72,w-14,h-14);ctx.restore();}
- else{ctx.fillStyle="#e9ce7b";ctx.font="bold 48px Arial";ctx.textAlign="center";ctx.fillText("AOS",600,145);}
- ctx.textAlign="center";ctx.fillStyle="#f2d57e";ctx.font="bold 25px Arial";ctx.fillText("ANCESTOR OF SYLHET",600,235);
- ctx.fillStyle="#fff";ctx.font="bold 42px Arial";ctx.fillText("AUCTION PLAYER REGISTRATION",600,295);
- ctx.fillStyle="#e5eddf";ctx.font="24px Arial";ctx.fillText(tournament?.name||"AOS Auction Tournament",600,340);
- ctx.fillStyle="#f7e7b3";ctx.font="bold 20px Arial";ctx.fillText("OFFICIAL REGISTRATION CARD",600,385);
- ctx.fillStyle="#fff";ctx.fillRect(85,420,1030,245);
- if(avatar){ctx.save();ctx.beginPath();ctx.roundRect(120,445,190,190,18);ctx.clip();ctx.drawImage(avatar,120,445,190,190);ctx.restore();}
- else{ctx.fillStyle="#e8efe7";ctx.beginPath();ctx.roundRect(120,445,190,190,18);ctx.fill();ctx.fillStyle="#245638";ctx.font="bold 74px Arial";ctx.textAlign="center";ctx.fillText((profile.display_name||"P").trim().charAt(0).toUpperCase(),215,565);}
- ctx.textAlign="left";ctx.fillStyle="#174b32";ctx.font="bold 30px Arial";ctx.fillText(String(profile.display_name||"AOS Player").slice(0,32),350,485);
- ctx.font="22px Arial";ctx.fillStyle="#4b554b";
- ctx.fillText("eFootball ID: "+String(profile.efootball_id||"Not provided").slice(0,35),350,535);
- ctx.fillText("Device: "+String(profile.device||"Not provided").slice(0,35),350,575);
- ctx.fillText("Club: "+String(profile.club_name||"Not provided").slice(0,35),350,615);
- ctx.textAlign="center";ctx.fillStyle="#ffe8a2";ctx.font="bold 22px Arial";ctx.fillText("REGISTRATION SUBMITTED • AWAITING ADMIN APPROVAL",600,700);
- ctx.fillStyle="#fff";ctx.font="15px Arial";ctx.fillText("Registration ID: "+registration.id+"  |  "+new Date(registration.created_at||Date.now()).toLocaleDateString(),600,730);
- return new Promise((resolve,reject)=>canvas.toBlob(blob=>{
-  if(!blob)return reject(new Error("Card image তৈরি করা যায়নি।"));
-  const url=URL.createObjectURL(blob),a=document.createElement("a");
-  a.href=url;a.download="AOS-Auction-Registration-"+String(profile.display_name||"Player").trim().replace(/[^a-z0-9_-]/gi,"-")+".png";
-  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);resolve(true);
- },"image/png"));
-}
-function downloadAuctionCardFromButton(button){
- try{
-  const d=button.dataset,canvas=document.createElement("canvas");canvas.width=1600;canvas.height=1000;
-  const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Canvas support পাওয়া যায়নি");
-  const bg=ctx.createLinearGradient(0,0,1600,1000);bg.addColorStop(0,"#082f20");bg.addColorStop(.55,"#145b39");bg.addColorStop(1,"#76502d");
-  ctx.fillStyle=bg;ctx.fillRect(0,0,1600,1000);
-  ctx.fillStyle="#ffffff0d";for(let x=-200;x<1800;x+=130){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+260,0);ctx.lineTo(x-240,1000);ctx.lineTo(x-500,1000);ctx.closePath();ctx.fill();}
-  ctx.strokeStyle="#e9c66b";ctx.lineWidth=12;ctx.strokeRect(28,28,1544,944);ctx.strokeStyle="#ffffff80";ctx.lineWidth=2;ctx.strokeRect(49,49,1502,902);
-  const logo=document.getElementById("siteLogo"),heroLogo=document.getElementById("heroSiteLogo");
-  const logoImg=logo&&logo.complete&&logo.naturalWidth?logo:(heroLogo&&heroLogo.complete&&heroLogo.naturalWidth?heroLogo:null);
-  if(logoImg){ctx.save();ctx.beginPath();ctx.arc(800,145,86,0,Math.PI*2);ctx.fillStyle="#fff";ctx.fill();ctx.clip();ctx.drawImage(logoImg,720,65,160,160);ctx.restore();}
-  else{ctx.fillStyle="#f1d27c";ctx.beginPath();ctx.arc(800,145,82,0,Math.PI*2);ctx.fill();ctx.fillStyle="#145b39";ctx.font="bold 72px Arial";ctx.textAlign="center";ctx.fillText("AOS",800,170);}
-  ctx.textAlign="center";ctx.fillStyle="#f5d982";ctx.font="bold 32px Arial";ctx.fillText("ANCESTOR OF SYLHET",800,275);
-  ctx.fillStyle="#fff";ctx.font="bold 55px Arial";ctx.fillText("AUCTION PLAYER REGISTRATION",800,350);
-  ctx.fillStyle="#f8e7b4";ctx.font="bold 38px Arial";ctx.fillText("AUCTION SEASON 28",800,415);
-  ctx.fillStyle="#fff";ctx.beginPath();ctx.roundRect(95,475,1410,390,30);ctx.fill();
-  const photo=document.getElementById("auctionCardPlayerPhoto");
-  ctx.save();ctx.beginPath();ctx.roundRect(130,505,330,330,22);ctx.clip();
-  if(photo&&photo.complete&&photo.naturalWidth){ctx.drawImage(photo,130,505,330,330);}
-  else{ctx.fillStyle="#e8efe7";ctx.fillRect(130,505,330,330);ctx.fillStyle="#245638";ctx.font="bold 125px Arial";ctx.textAlign="center";ctx.fillText((d.name||"P").trim().charAt(0).toUpperCase(),295,700);}
-  ctx.restore();
-  ctx.textAlign="left";ctx.fillStyle="#174b32";ctx.font="bold 48px Arial";ctx.fillText(String(d.name||"AOS Player").slice(0,34),510,565);
-  ctx.font="bold 28px Arial";ctx.fillStyle="#80612e";ctx.fillText("PLAYER DETAILS",510,620);
-  ctx.font="27px Arial";ctx.fillStyle="#35463b";
-  ctx.fillText("eFootball ID: "+String(d.efootball||"Not provided").slice(0,38),510,680);
-  ctx.fillText("Device: "+String(d.device||"Not provided").slice(0,38),510,735);
-  ctx.fillText("Club: "+String(d.club||"Not provided").slice(0,38),510,790);
-  ctx.textAlign="center";ctx.fillStyle="#f5d982";ctx.font="bold 27px Arial";ctx.fillText("OFFICIAL AOS AUCTION REGISTRATION CARD",800,915);
-  ctx.fillStyle="#fff";ctx.font="19px Arial";ctx.fillText("Registration ID: "+d.id+"   •   "+(d.date||"")+"   •   STATUS: "+String(d.status||"pending").toUpperCase(),800,950);
-  const a=document.createElement("a");a.href=canvas.toDataURL("image/png");a.download="AOS-Auction-Season-28-"+(d.name||"Player").trim().replace(/[^a-z0-9_-]/gi,"-")+".png";
-  document.body.appendChild(a);a.click();a.remove();msg("Season 28 Registration Card download শুরু হয়েছে।","success");
- }catch(e){console.error("Auction card:",e);msg("Card তৈরি হয়নি: "+(e.message||"Unknown error"),"error");}
-}
-async function downloadMyAuctionRegistrationCard(){
- if(!me||!auctionTournamentId)return msg("আগে Login করে Auction Tournament নির্বাচন করুন।","error");
- const profile=players.find(p=>String(p.id)===String(me.id));
- if(!profile)return msg("Player Profile পাওয়া যায়নি।","error");
- const {data,error}=await db.from("tournament_participants").select("id,status,created_at").eq("tournament_id",auctionTournamentId).eq("profile_id",me.id).maybeSingle();
- if(error||!data)return msg("Registration তথ্য পাওয়া যায়নি।","error");
- try{
-  await downloadAuctionRegistrationCard(data,profile,tournaments.find(t=>String(t.id)===String(auctionTournamentId)));
-  msg("Registration Card Download শুরু হয়েছে।","success");
- }catch(e){console.error("Auction card download:",e);msg("Card তৈরি/Download হয়নি: "+(e?.message||"Unknown error"),"error");}
-}
-async function registerAuctionTournamentPlayer(){
- if(!me)return openAuth();
- if(!auctionTournamentId)return msg("আগে Auction Tournament নির্বাচন করুন।","error");
- const profile=players.find(p=>String(p.id)===String(me.id));
- if(!profile)return msg("আগে Player Profile Registration সম্পন্ন করুন।","error");
- const exists=await db.from("tournament_participants").select("id,status,created_at").eq("tournament_id",auctionTournamentId).eq("profile_id",me.id).maybeSingle();
- if(exists.error)return msg("Registration check হয়নি: "+exists.error.message,"error");
- let result;
- if(exists.data){
-  if(exists.data.status!=="rejected")return msg("এই Auction Tournament-এ তোমার Registration আগে থেকেই আছে: "+exists.data.status,"notice");
-  result=await db.from("tournament_participants").update({status:"pending",created_at:new Date().toISOString()}).eq("id",exists.data.id).eq("status","rejected").select("id,status,created_at").single();
- }else{
-  result=await db.from("tournament_participants").insert({tournament_id:auctionTournamentId,profile_id:me.id,status:"pending"}).select("id,status,created_at").single();
- }
- if(result.error)return msg("Registration Submit হয়নি: "+result.error.message,"error");
- try{
-  await downloadAuctionRegistrationCard(result.data,profile,tournaments.find(t=>String(t.id)===String(auctionTournamentId)));
-  msg("Registration Card Download হয়েছে। আবেদন Admin Review-তে পাঠানো হয়েছে; Approve না হওয়া পর্যন্ত Bid Pool-এ যাবে না।","success");
- }catch(error){
-  console.error("Auction registration card:",error);
-  msg("আবেদন জমা হয়েছে, কিন্তু Auto Download হয়নি। নিচের Download Card বাটন চাপুন।","notice");
- }
- await renderAuctionRegistrationPanel();
-}
-async function reviewAuctionTournamentRegistration(id,nextStatus){
- if(!["admin","sub_admin"].includes(String(role).toLowerCase()))return msg("শুধু Admin/Sub Admin Registration Approve করতে পারবেন।","error");
- if(!["approved","rejected"].includes(nextStatus))return;
- const result=await db.from("tournament_participants").update({status:nextStatus}).eq("id",id).eq("tournament_id",auctionTournamentId);
- if(result.error)return msg("Registration Update হয়নি: "+result.error.message,"error");
- if(nextStatus==="approved"){
-  await loadAll();
-  await loadAuctionTeams(auctionTournamentId,false);
-  msg("Registration Approved! Player স্বয়ংক্রিয়ভাবে Auction Bid Pool-এ যুক্ত হয়েছে।","success");
- }else msg("Registration Reject করা হয়েছে।","success");
- await renderAuctionRegistrationPanel();
- renderAuctionControlPanel();
-}
-async function renderAuctionRegistrationPanel(){
- const root=$("auctionRegistrationPanel");if(!root)return;
- if(!auctionTournamentId){root.innerHTML='<div class="empty">Auction Tournament নির্বাচন করুন।</div>';return;}
- const isAdmin=["admin","sub_admin"].includes(String(role).toLowerCase());
- const profile=players.find(p=>String(p.id)===String(me?.id));
- const [rowsResult,poolResult]=await Promise.all([
-  db.from("tournament_participants").select("id,profile_id,status,created_at,profile:profiles(display_name,efootball_id,device,avatar_url)").eq("tournament_id",auctionTournamentId).order("created_at",{ascending:false}),
-  db.from("auction_players").select("id,profile_id,status,serial_no").eq("tournament_id",auctionTournamentId)
- ]);
- if(rowsResult.error){root.innerHTML='<div class="empty">Registration list load হয়নি: '+esc(rowsResult.error.message)+'</div>';return;}
- const rows=rowsResult.data||[],pool=poolResult.data||[];
- const myRow=rows.find(r=>String(r.profile_id)===String(me?.id));
- const cardPhoto=profile?.avatar_url?'<img id="auctionCardPlayerPhoto" crossorigin="anonymous" src="'+esc(profile.avatar_url)+'" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none" alt="">':'<img id="auctionCardPlayerPhoto" style="display:none" alt="">';
- const form=me?(profile?'<div class="card" style="background:#f8fbff;box-shadow:none;margin-bottom:14px"><h3>Register for this Auction</h3><p class="muted">তোমার Player Profile থেকে তথ্য নেওয়া হবে। Admin Approval-এর পরই Bid Pool-এ নাম যাবে।</p>'+(myRow?'<span class="pill gold">Your Status: '+esc(myRow.status)+'</span><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'+(myRow.status==="rejected"?'<button class="btn green" onclick="registerAuctionTournamentPlayer()">Re-apply for Auction</button>':'')+'<button class="btn" data-id="'+esc(myRow.id)+'" data-name="'+esc(profile.display_name||"AOS Player")+'" data-efootball="'+esc(profile.efootball_id||"")+'" data-device="'+esc(profile.device||"")+'" data-club="'+esc(profile.club_name||"")+'" data-tournament="'+esc(tournaments.find(t=>String(t.id)===String(auctionTournamentId))?.name||"AOS Auction Tournament")+'" data-status="'+esc(myRow.status)+'" data-date="'+esc(new Date(myRow.created_at||Date.now()).toLocaleDateString())+'" onclick="downloadAuctionCardFromButton(this)">Download Registration Card</button></div>': '<button class="btn green" onclick="registerAuctionTournamentPlayer()">Register for Auction Arena</button>')+'</div>':'<div class="notice">Auction-এ Register করতে আগে Player Profile সম্পন্ন করুন।</div>'):'<div class="notice">Auction Arena-তে Register করতে Login করুন।</div>';
- const list=rows.map(r=>{
-  const p=r.profile||{},inPool=pool.find(x=>String(x.profile_id)===String(r.profile_id));
-  const actions=isAdmin&&r.status==="pending"?'<button class="btn green" data-id="'+r.id+'" data-status="approved" onclick="reviewAuctionTournamentRegistration(this.dataset.id,this.dataset.status)">Approve & Add to Bid Pool</button><button class="btn danger" data-id="'+r.id+'" data-status="rejected" onclick="reviewAuctionTournamentRegistration(this.dataset.id,this.dataset.status)">Reject</button>':"";
-  return '<div class="item">'+(p.avatar_url?'<img src="'+esc(p.avatar_url)+'" style="width:46px;height:46px;border-radius:50%;object-fit:cover">':'<div class="avatar">👤</div>')+'<div class="grow"><b>'+esc(p.display_name||"Player")+'</b><small>'+esc(p.efootball_id||"")+' · '+esc(r.status)+(inPool?' · Bid Pool #'+(inPool.serial_no||"—"):'')+'</small></div>'+actions+'</div>';
- }).join("");
- root.innerHTML=cardPhoto+'<div class="head" style="margin:0 0 12px"><div><h3>📝 Auction Player Registration</h3><p class="muted">এই Tournament-এর Registration আলাদা। Approved Player-ই Auction Bid Pool-এ যাবে।</p></div><span class="pill">'+rows.length+' Registered · '+pool.length+' Pool</span></div>'+form+(isAdmin?'<div class="card" style="box-shadow:none;background:#fff9e9;margin-bottom:12px"><b>Admin Review</b><p class="muted">Approve করলে player auction_players-এ available status-এ যুক্ত হবে এবং Auction Bid list-এ দেখা যাবে।</p></div>':'')+'<div class="list">'+(list||'<div class="empty">এখনো কেউ এই Auction-এ Register করেনি।</div>')+'</div>';
-}
 async function loadAuctionPlayerFixtures(tournamentId){
   auctionPlayerFixtures=[];auctionPlayerSubmissions=[];
   if(!tournamentId)return;
