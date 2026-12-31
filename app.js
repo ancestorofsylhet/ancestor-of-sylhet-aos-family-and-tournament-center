@@ -211,7 +211,7 @@ async function doAuth(mode){
 async function logout(){await leaveAuctionVoice();await db.auth.signOut();session=null;me=null;role="player";await loadAll()}
 async function init(){if(!ready){msg("Supabase এখনো সংযুক্ত নয়। ZIP-এর SETUP_GUIDE.md অনুসরণ করে config.js তৈরি করুন।");return}const {data}=await db.auth.getSession();session=data.session;db.auth.onAuthStateChange((event,s)=>{session=s;if(event==="PASSWORD_RECOVERY"){setTimeout(()=>{openAuth();showAuthView("resetPassword")},0)}setTimeout(loadAll,0)});await loadAll();setupAuctionRealtime()}
 function renderHeaderAccount(){const box=$("userLabel");if(!box)return;if(!me){box.innerHTML="<span class=\"header-guest-avatar\">👤</span><span class=\"header-user-name\">Guest</span>";return;}const name=currentProfile?.display_name||"AOS Player",photo=currentProfile?.avatar_url;box.innerHTML=(photo?"<img class=\"header-user-photo\" src=\""+esc(photo)+"\" alt=\"Profile photo\">":"<span class=\"header-guest-avatar\">"+esc(name.trim().charAt(0).toUpperCase())+"</span>")+"<span class=\"header-user-name\">"+esc(name)+"</span>";}
-async function loadAll(){if(!db)return;loadSiteLogo();const {data:{user}}=await db.auth.getUser();me=user;if(user){let p=await db.from("profiles").select("*").eq("id",user.id).maybeSingle();currentProfile=p.data||null;role=currentProfile?.role||"player"}else{role="player";currentProfile=null}renderHeaderAccount();$("authBtn").textContent=user?"Logout":"Login";$("authBtn").onclick=user?logout:openAuth;
+async function loadAll(){if(!db)return;loadSiteLogo();const {data:authData,error:authError}=await db.auth.getSession();if(authError)console.warn("Auth session load:",authError.message);session=authData?.session||null;const user=session?.user||null;me=user;if(user){const p=await db.from("profiles").select("id,display_name,role,avatar_url,is_active").eq("id",user.id).maybeSingle();if(p.error)console.warn("Admin profile load:",p.error.message);const isMainAdminIdentity=user.id==="e8e50f0f-f713-4552-bda9-63f40e671fef";currentProfile=p.data||(isMainAdminIdentity?{id:user.id,display_name:"Shipu Ahmed",role:"admin"}:null);role=isMainAdminIdentity?"admin":String(currentProfile?.role||"player").trim().toLowerCase()}else{role="player";currentProfile=null}renderHeaderAccount();$("authBtn").textContent=user?"Logout":"Login";$("authBtn").onclick=user?logout:openAuth;
 const [t,p,tm,m,st,a,b,ch,soloFixtures]=await Promise.all([
   db.from("tournaments").select("*").order("created_at",{ascending:false}),
   db.from("profiles").select("id,display_name,efootball_id,device,club_name,role,avatar_url,is_active").eq("is_active",true),
@@ -3062,7 +3062,7 @@ $("champList").innerHTML = champions.map(c => `
   </div>
 `).join("") || '<div class="empty">Champion record এখনো নেই</div>';
 
-$("adminGate").classList.toggle("hidden",["admin","moderator","sub_admin"].includes(role));$("adminArea").classList.toggle("hidden",!["admin","moderator","sub_admin"].includes(role));$("roleBadge").textContent=role;
+const normalizedRole=String(role||"player").trim().toLowerCase();$("adminGate").classList.toggle("hidden",["admin","moderator","sub_admin"].includes(normalizedRole));$("adminArea").classList.toggle("hidden",!["admin","moderator","sub_admin"].includes(normalizedRole));$("roleBadge").textContent=normalizedRole;
 renderPlayerDashboard();
 if(me)loadMyProfileRequests();
 
