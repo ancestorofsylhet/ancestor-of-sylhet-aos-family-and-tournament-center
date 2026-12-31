@@ -1192,7 +1192,7 @@ async function loadAuctionApprovedPlayers(tournamentId){
   // Fetch registrations first without an embedded profile join, so a PostgREST
   // relationship/schema-cache issue cannot hide the entire approved list.
   const {data,error}=await db.from("tournament_participants")
-   .select("id,profile_id,player_name,efootball_id,device,club_name,photo_path,created_at")
+   .select("id,tournament_id,profile_id,player_name,efootball_id,device,club_name,photo_path,created_at")
    .eq("tournament_id",tournamentId).eq("status","approved").order("created_at",{ascending:true});
   if(error)throw error;
   const rows=data||[];
