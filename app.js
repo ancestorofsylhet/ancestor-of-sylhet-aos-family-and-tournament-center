@@ -389,6 +389,7 @@ async function registerPlayer(){
 }
 
 
+function auctionPlayerPhoto(p){const path=p?.registration_photo_path;return path?db.storage.from("avatars").getPublicUrl(path).data.publicUrl:(p?.profile?.avatar_url||"");}
 function renderPlayerTournamentRegistration(){
  const select=$("trTournament"),cards=$("myTournamentRegistrationCards");if(!select)return;
  if(!me){select.innerHTML='<option value="">Login করে Tournament নির্বাচন করুন</option>';if(cards)cards.innerHTML='<div class="empty">Tournament Registration করতে আগে Login করুন।</div>';return;}
@@ -484,7 +485,7 @@ async function approveTournamentRegistration(id){
   const exists=await db.from("auction_players").select("id").eq("profile_id",r.profile_id).eq("tournament_id",r.tournament_id).maybeSingle();
   if(exists.error)return msg("Registration Approved, কিন্তু Auction Pool check হয়নি: "+exists.error.message,"error");
   if(!exists.data){
-   const add=await db.from("auction_players").insert({profile_id:r.profile_id,tournament_id:r.tournament_id,base_price:0,status:"available",registration_source:"player_registration"});
+   const add=await db.from("auction_players").insert({profile_id:r.profile_id,tournament_id:r.tournament_id,base_price:0,status:"available",registration_source:"player_registration",registration_photo_path:r.photo_path});
    if(add.error){await db.from("tournament_participants").update({status:"pending"}).eq("id",id);return msg("Auction Pool-এ যোগ হয়নি; Approval Pending-এ ফেরত নেওয়া হয়েছে: "+add.error.message,"error");}
   }
  }
@@ -1022,7 +1023,7 @@ function renderAuctionControlPanel(){
  const budgetCards=auctionTeams.map(t=>{
   const cfg=auctionTeamSettings.find(x=>String(x.team_id)===String(t.id))||{};
   const squad=auctionPlayers.filter(p=>String(p.tournament_id)===String(auctionTournamentId)&&String(p.team_id)===String(t.id)&&p.status==="sold");
-  return '<details class="item" style="display:block"><summary style="cursor:pointer;display:flex;align-items:center;gap:10px">'+(t.logo_url?'<img src="'+esc(t.logo_url)+'" style="width:38px;height:38px;object-fit:contain;border-radius:8px">':'<div class="avatar">🏆</div>')+'<span class="grow"><b>'+esc(t.name)+'</b><small>Budget Left: '+Number(cfg.budget_remaining??t.budget??0).toLocaleString()+' · Players: '+squad.length+'</small></span></summary><div style="margin-top:12px">'+(squad.map(p=>'<div class="item" style="padding:8px;margin-top:6px">'+(p.profile?.avatar_url?'<img src="'+esc(p.profile.avatar_url)+'" style="width:40px;height:40px;object-fit:cover;border-radius:50%">':'<div class="avatar">👤</div>')+'<div class="grow"><b>'+esc(p.profile?.display_name||"Player")+'</b><small>Sold: '+Number(p.sold_price||0).toLocaleString()+'</small></div></div>').join("")||'<small class="muted">এখনো কোনো Player কেনা হয়নি।</small>')+'</div></details>';
+  return '<details class="item" style="display:block"><summary style="cursor:pointer;display:flex;align-items:center;gap:10px">'+(t.logo_url?'<img src="'+esc(t.logo_url)+'" style="width:38px;height:38px;object-fit:contain;border-radius:8px">':'<div class="avatar">🏆</div>')+'<span class="grow"><b>'+esc(t.name)+'</b><small>Budget Left: '+Number(cfg.budget_remaining??t.budget??0).toLocaleString()+' · Players: '+squad.length+'</small></span></summary><div style="margin-top:12px">'+(squad.map(p=>'<div class="item" style="padding:8px;margin-top:6px">'+(auctionPlayerPhoto(p)?'<img src="'+esc(auctionPlayerPhoto(p))+'" style="width:40px;height:40px;object-fit:cover;border-radius:50%">':'<div class="avatar">👤</div>')+'<div class="grow"><b>'+esc(p.profile?.display_name||"Player")+'</b><small>Sold: '+Number(p.sold_price||0).toLocaleString()+'</small></div></div>').join("")||'<small class="muted">এখনো কোনো Player কেনা হয়নি।</small>')+'</div></details>';
  }).join("");
  const budgetRank=[...auctionTeamSettings].sort((a,b)=>Number(b.budget_remaining||0)-Number(a.budget_remaining||0)).map((x,i)=>'<div class="item"><b>#'+(i+1)+'</b><div class="grow"><b>'+esc(x.team?.name||"Team")+'</b><small>Budget remaining</small></div><b>'+Number(x.budget_remaining||0).toLocaleString()+' pts</b></div>').join("");
  const soldRanking=auctionPlayers.filter(p=>String(p.tournament_id)===String(auctionTournamentId)&&p.status==="sold").sort((a,b)=>Number(b.sold_price||0)-Number(a.sold_price||0)).map((p,i)=>{const team=auctionTeams.find(t=>String(t.id)===String(p.team_id));return '<div class="item"><b>#'+(i+1)+'</b>'+(p.profile?.avatar_url?'<img src="'+esc(p.profile.avatar_url)+'" style="width:42px;height:42px;object-fit:cover;border-radius:50%">':'<div class="avatar">👤</div>')+'<div class="grow"><b>'+esc(p.profile?.display_name||"Player")+'</b><small>'+esc(team?.name||"Team")+' · Auction Serial #'+(p.serial_no||"—")+'</small></div><b>'+Number(p.sold_price||0).toLocaleString()+' pts</b></div>';}).join("");
@@ -2987,7 +2988,7 @@ const callMarkup=callSteps.map((label,i)=>'<div class="auction-call-step '+(i<st
 if(!auctionTournamentId){
   $("auctionList").innerHTML='<div class="empty">Auction Tournament নির্বাচন করলে Live Bidding Board দেখা যাবে।</div>';
 }else{
-  const playerPhoto=currentLot?.profile?.avatar_url;
+  const playerPhoto=auctionPlayerPhoto(currentLot);
   const leadingTeam=highestBid?.team||null;
   const currentTeam=leadingTeam?'<div class="aos-live-leading">'+(leadingTeam.logo_url?'<img src="'+esc(leadingTeam.logo_url)+'">':'🏆')+'<span>Leading: '+esc(leadingTeam.name)+'</span></div>':'<div class="aos-live-leading">Waiting for the first bid</div>';
   const bidSelect=myBidTeams.length?'<select id="auctionLiveTeam"><option value="">Select Your Team</option>'+bidTeamOptions+'</select>':'<select disabled><option>Captain / Manager Access নেই</option></select>';
