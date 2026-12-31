@@ -193,20 +193,25 @@ async function doAuth(mode){
  }
  if(r.error)return msg(r.error.message,"error");
  if(mode==="signup"&&!r.data.session){
-  msg("Account তৈরি হয়েছে, কিন্তু Email Verification সম্পন্ন না হওয়া পর্যন্ত Login করা যাবে না।","success");
+  msg("Account তৈরি হয়েছে। Gmail Verification সম্পন্ন করে Login করুন; এরপর সরাসরি My Profile Edit করতে পারবেন।","success");
   return;
  }
  session=r.data.session;
+ if(mode==="signup"){
+  const profileInit=await db.rpc("aos_save_my_profile",{p_display_name:null,p_efootball_id:null,p_device:null,p_club_name:"Ancestor of Sylhet",p_avatar_url:null});
+  if(profileInit.error)console.warn("Initial player profile setup:",profileInit.error.message);
+ }
  closeAuth();
  try{
   await loadAll();
+  if(mode==="signup")go("profile");
  }catch(error){
   console.error("Post-auth data loading failed:",error);
   try{renderPlayerDashboard();}catch(profileError){console.error("Player dashboard render failed:",profileError);}
   return msg("Login সফল হয়েছে। কিছু Data লোড হয়নি: "+(error?.message||"Unknown error")+"। My Dashboard আলাদাভাবে দেখুন।","error");
  }
  msg(mode==="signup"
-  ?"Account তৈরি হয়েছে। Email এখনই Verify না করলেও ব্যবহার করতে পারবে; পরে My Dashboard থেকে Verify করতে পারবে।"
+  ?"Account তৈরি হয়েছে। এখন My Profile Edit থেকে নিজের সব Player Information পূরণ করে Save করুন।"
   :"সফলভাবে Login হয়েছে।","success");
 }
 async function logout(){await leaveAuctionVoice();await db.auth.signOut();session=null;me=null;role="player";await loadAll()}
@@ -367,10 +372,8 @@ async function uploadSiteLogo(){
 }
 async function submitProfileEditRequest(payload){
  if(!me)throw new Error("Login প্রয়োজন।");
- const {data:old,error:findError}=await db.from("profile_edit_requests").select("id").eq("player_id",me.id).eq("status","pending").maybeSingle();
- if(findError)throw findError;
- if(old){const {error}=await db.from("profile_edit_requests").update({requested_data:payload,created_at:new Date().toISOString()}).eq("id",old.id);if(error)throw error;}
- else{const {error}=await db.from("profile_edit_requests").insert({player_id:me.id,requested_data:payload,status:"pending"});if(error)throw error;}
+ const {error}=await db.rpc("aos_save_my_profile",{p_display_name:payload.display_name,p_efootball_id:payload.efootball_id,p_device:payload.device,p_club_name:payload.club_name,p_avatar_url:payload.avatar_url??currentProfile?.avatar_url??null});
+ if(error)throw error;
 }
 function auctionPlayerPhoto(p){const path=p?.registration_photo_path;return path?db.storage.from("avatars").getPublicUrl(path).data.publicUrl:(p?.profile?.avatar_url||"");}
 function renderPlayerTournamentRegistration(){
@@ -2470,8 +2473,8 @@ async function saveMyProfile(){
  if(!me)return openAuth();
  const payload={id:me.id,display_name:$("editPlayerName").value.trim(),efootball_id:$("editPlayerEid").value.trim(),device:$("editPlayerDevice").value.trim(),club_name:$("editPlayerClub").value.trim()||"Ancestor of Sylhet"};
  if(!payload.display_name||!payload.efootball_id||!payload.device)return msg("Player Name, eFootball ID ও Device দিতে হবে।","error");
- try{await submitProfileEditRequest(payload);msg("Profile Edit Request Main Admin-এর অনুমোদনের জন্য পাঠানো হয়েছে।","success");await loadMyProfileRequests();}
- catch(error){msg("Request submit হয়নি: "+error.message,"error");}
+ try{await submitProfileEditRequest(payload);msg("তোমার Profile Information সরাসরি Update হয়েছে। Admin Approval লাগবে না।","success");await loadAll();go("profile");}
+ catch(error){msg("Profile Update হয়নি: "+error.message,"error");}
 }
 
 function previewSelectedProfilePhoto(){
@@ -2498,7 +2501,7 @@ async function uploadProfilePhoto(){
   const {error:uploadError}=await db.storage.from("avatars").upload(filePath,file,{cacheControl:"0",upsert:false,contentType:file.type});if(uploadError)throw uploadError;
   const avatarUrl=db.storage.from("avatars").getPublicUrl(filePath).data?.publicUrl;if(!avatarUrl)throw new Error("Photo URL তৈরি হয়নি।");
   const p=players.find(x=>String(x.id)===String(me.id))||{};
-  const {error:profileError}=await db.from("profiles").update({avatar_url:avatarUrl}).eq("id",me.id);
+  const {error:profileError}=await db.rpc("aos_save_my_profile",{p_display_name:p.display_name||null,p_efootball_id:p.efootball_id||null,p_device:p.device||null,p_club_name:p.club_name||"Ancestor of Sylhet",p_avatar_url:avatarUrl});
   if(profileError)throw profileError;
   msg("Profile Photo সফলভাবে পরিবর্তন হয়েছে। Admin Approval লাগবে না।","success");await loadAll();
  }catch(error){msg("Photo Upload/Request হয়নি: "+(error?.message||String(error)),"error");}
@@ -2667,8 +2670,7 @@ const teamIds=[...new Set([
 
     <div class="card dashboard-edit">
       <h3>Edit Profile</h3>
-      <p class="muted">তোমার পরিবর্তন Main Admin অনুমোদন করার পর Profile-এ যুক্ত হবে।</p>
-      <div id="myProfileRequests" class="list" style="margin:10px 0"></div>
+      <p class="muted">নিজের Player Name, eFootball ID, Device, Club Name ও Photo নিজেই Update করতে পারবে। কোনো Admin Approval লাগবে না।</p>
       <div class="field">
         <label>Profile Photo</label>
         <input id="profilePhotoFile" type="file" accept="image/*" onchange="previewSelectedProfilePhoto()">
@@ -2956,16 +2958,13 @@ async function loadMyProfileRequests(){
 function ensurePlayerApprovalPanel(){
  if(!["admin","sub_admin"].includes(String(role).toLowerCase()))return;
  const area=$("adminProfileApprovalMount");if(!area)return;
- if(!$("playerApprovalPanel"))area.insertAdjacentHTML("beforeend",'<div class="card" id="playerApprovalPanel" style="margin-bottom:15px"><div class="head"><h3>Player Registration & Profile Approval</h3><span class="pill gold">Admin & Sub Admin</span></div><div class="head"><h3>Tournament Registration Approvals</h3><span class="pill gold">Auction Applications</span></div><div id="tournamentRegistrationApprovalList" class="list"></div><p class="muted">Player-এর Profile Edit Request অনুমোদন বা বাতিল করুন। প্রয়োজন হলে Player-কে Remove করুন।</p><div id="profileEditRequestList" class="list"></div><div class="head"><h3>Gmail Recovery Requests</h3><span class="pill">Admin Only</span></div><div id="adminAccountRecoveryRequests" class="list"></div><div class="head"><h3>All Player Information</h3><span class="pill">Admin Only</span></div><p class="muted">সব Registered Player-এর নাম, ছবি, Gmail, eFootball ID, Device, Club, Role ও Account Status এখানে দেখা যাবে।</p><input id="adminPlayerSearch" oninput="renderAdminPlayerDirectory()" placeholder="নাম, Gmail, eFootball ID, Device বা Club দিয়ে খুঁজুন"><div id="adminRegisteredPlayers" class="list"></div></div>');
+ if(!$("playerApprovalPanel"))area.insertAdjacentHTML("beforeend",'<div class="card" id="playerApprovalPanel" style="margin-bottom:15px"><div class="head"><h3>Player Account Directory</h3><span class="pill">Admin & Sub Admin</span></div><div class="head"><h3>Tournament Registration Approvals</h3><span class="pill gold">Auction Applications</span></div><div id="tournamentRegistrationApprovalList" class="list"></div><p class="muted">Player নিজের Account Information নিজেই Update করতে পারবে। প্রয়োজন হলে Account Status পরিচালনা করুন।</p><div class="head"><h3>Gmail Recovery Requests</h3><span class="pill">Admin Only</span></div><div id="adminAccountRecoveryRequests" class="list"></div><div class="head"><h3>All Player Information</h3><span class="pill">Admin Only</span></div><p class="muted">সব Registered Player-এর নাম, ছবি, Gmail, eFootball ID, Device, Club, Role ও Account Status এখানে দেখা যাবে।</p><input id="adminPlayerSearch" oninput="renderAdminPlayerDirectory()" placeholder="নাম, Gmail, eFootball ID, Device বা Club দিয়ে খুঁজুন"><div id="adminRegisteredPlayers" class="list"></div></div>');
  loadProfileApprovalPanel();
 }
 
 async function loadProfileApprovalPanel(){
  if(!["admin","sub_admin"].includes(String(role).toLowerCase()))return;
- const reqBox=$("profileEditRequestList"),playerBox=$("adminRegisteredPlayers");if(!reqBox||!playerBox)return;
- const {data:requests,error}=await db.from("profile_edit_requests").select("*").eq("status","pending").order("created_at",{ascending:true});
- if(error)reqBox.innerHTML='<div class="notice error">'+esc(error.message)+'</div>';
- else reqBox.innerHTML=(requests||[]).map(r=>{const p=players.find(x=>String(x.id)===String(r.player_id))||{},d=r.requested_data||{};return '<div class="item"><div class="grow"><b>'+esc(p.display_name||d.display_name||"Player")+'</b><small>Name: '+esc(d.display_name||"—")+' · Device: '+esc(d.device||"—")+' · User ID: '+esc(d.efootball_id||"—")+' · Club: '+esc(d.club_name||"—")+'</small></div><button class="btn green" onclick="reviewProfileRequest(&quot;'+r.id+'&quot;,true)">Approve</button><button class="btn light" onclick="reviewProfileRequest(&quot;'+r.id+'&quot;,false)">Reject</button></div>';}).join("")||'<div class="empty">কোনো Pending Profile Request নেই।</div>';
+ const playerBox=$("adminRegisteredPlayers");if(!playerBox)return;
  await renderTournamentRegistrationApprovals();
  const {data:directory,error:directoryError}=await db.rpc("aos_admin_player_directory");
  if(directoryError){playerBox.innerHTML='<div class="notice error">Player directory load হয়নি: '+esc(directoryError.message)+'</div>';return;}
