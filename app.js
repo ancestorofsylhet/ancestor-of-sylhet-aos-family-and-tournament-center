@@ -548,7 +548,7 @@ function setupAuctionArenaTournamentSelect() {
     liveDashboard.innerHTML='<div class="head"><h2>📡 Live Auction Dashboard</h2><span class="pill gold">LIVE ARENA</span></div>';
     parent.insertBefore(liveDashboard,list);
   }
-  [selectorCard,tabs,registrationPanel,panel,setupPanel,publicPanel,rankingPanel,matchPanel,chatPanel].forEach(el=>{
+  [selectorCard,tabs,panel,setupPanel,publicPanel,rankingPanel,matchPanel,chatPanel].forEach(el=>{
     if(el.parentElement!==parent||el.nextElementSibling!==liveDashboard)parent.insertBefore(el,liveDashboard);
   });
   if(list.parentElement!==liveDashboard)liveDashboard.appendChild(list);
@@ -890,8 +890,6 @@ function renderAuctionControlPanel(){
   teamsPanel.innerHTML='<div class="empty">Tournament নির্বাচন করুন।</div>';
   rankingPanel.innerHTML='<div class="empty">Tournament নির্বাচন করুন।</div>';
   $("auctionMatchCenter").innerHTML='<div class="empty">Tournament নির্বাচন করুন।</div>';
-  registrationPanel.innerHTML='<div class="empty">Auction Tournament নির্বাচন করুন।</div>';
-  registrationPanel.classList.toggle("hidden",auctionArenaTab!=="registration");
   panel.classList.toggle("hidden",auctionArenaTab!=="control");
   setupPanel.classList.toggle("hidden",auctionArenaTab!=="teams");
   teamsPanel.classList.toggle("hidden",auctionArenaTab!=="squads");
@@ -928,7 +926,6 @@ function renderAuctionControlPanel(){
  rankingPanel.classList.toggle("hidden",auctionArenaTab!=="ranking");
  $("auctionMatchCenter").classList.toggle("hidden",!["playerSquads","draw","liveMatches","results"].includes(auctionArenaTab));
  $("auctionChatPanel").classList.toggle("hidden",auctionArenaTab!=="control");
- registrationPanel.classList.toggle("hidden",auctionArenaTab!=="registration");
  liveDashboard.classList.toggle("hidden",auctionArenaTab!=="live");
  renderAuctionMatchCenter();renderAuctionChat();startAuctionCallTicker();
 }
