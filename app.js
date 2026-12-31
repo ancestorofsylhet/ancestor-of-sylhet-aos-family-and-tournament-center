@@ -766,7 +766,7 @@ function ensureAuctionBidReactionRealtime(tournamentId){
  if(auctionBidReactionChannel){db.removeChannel(auctionBidReactionChannel);auctionBidReactionChannel=null;}
  auctionBidReactionTournamentId=String(tournamentId);
  auctionBidReactionChannel=db.channel("aos-auction-bid-reactions-"+String(tournamentId))
-  .on("postgres_changes",{event:"*",schema:"public",table:"auction_bid_reactions",filter:"tournament_id=eq."+String(tournamentId)},async()=>{
+  .on("postgres_changes",{event:"*",schema:"public",table:"auction_bid_reactions"},async()=>{
    if(auctionBidReactionRefreshBusy)return;
    auctionBidReactionRefreshBusy=true;
    try{
