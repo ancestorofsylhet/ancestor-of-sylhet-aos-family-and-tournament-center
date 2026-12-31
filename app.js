@@ -265,7 +265,7 @@ if(me){
 } 
 
 if(me){
- const {data:cardRegs,error:cardRegsError}=await db.from("tournament_participants").select("id,tournament_id,status,created_at,tournament:tournaments(name,type,season)").eq("profile_id",me.id).order("created_at",{ascending:false});
+ const {data:cardRegs,error:cardRegsError}=await db.from("tournament_participants").select("id,tournament_id,status,created_at,player_name,efootball_id,device,club_name,photo_path,tournament:tournaments(name,type,season)").eq("profile_id",me.id).order("created_at",{ascending:false});
  if(cardRegsError){console.warn("Tournament card registrations:",cardRegsError.message);myTournamentRegs=[];}else myTournamentRegs=cardRegs||[];
 }else myTournamentRegs=[];
 if(b.error){
@@ -386,6 +386,117 @@ async function registerPlayer(){
  const {error}=await db.from("profiles").insert(payload);
  if(error)return msg(error.message,"error");
  msg("Player Registration সফল হয়েছে।","success");await loadAll();
+}
+
+
+function renderPlayerTournamentRegistration(){
+ const select=$("trTournament"),cards=$("myTournamentRegistrationCards");if(!select)return;
+ if(!me){select.innerHTML='<option value="">Login করে Tournament নির্বাচন করুন</option>';if(cards)cards.innerHTML='<div class="empty">Tournament Registration করতে আগে Login করুন।</div>';return;}
+ const name=$("trName"),eid=$("trEid"),device=$("trDevice"),club=$("trClub");
+ if(name&&!name.value)name.value=currentProfile?.display_name||"";
+ if(eid&&!eid.value)eid.value=currentProfile?.efootball_id||"";
+ if(device&&!device.value)device.value=currentProfile?.device||"";
+ if(club&&!club.value)club.value=currentProfile?.club_name||"";
+ const previous=select.value,available=tournaments.filter(t=>["registration open","live"].includes(String(t.status||"").trim().toLowerCase()));
+ select.innerHTML='<option value="">-- Tournament নির্বাচন করুন --</option>'+available.map(t=>{
+  const existing=myTournamentRegs.find(r=>String(r.tournament_id)===String(t.id)&&r.status!=="rejected");
+  return '<option value="'+esc(t.id)+'" '+(existing?'disabled':'')+'>'+esc(t.name)+' · '+esc(t.status)+(existing?' (Already Registered)':'')+'</option>';
+ }).join("");
+ if(available.some(t=>String(t.id)===String(previous)))select.value=previous;
+ if(!available.length)select.innerHTML='<option value="">এখন কোনো Registration Open / Live Tournament নেই</option>';
+ if(cards)cards.innerHTML=myTournamentRegs.map(r=>{
+  const t=r.tournament||{},photo=r.photo_path?db.storage.from("avatars").getPublicUrl(r.photo_path).data.publicUrl:"";
+  const status=String(r.status||"pending").toLowerCase(),label=status==="approved"?"Approved":status==="rejected"?"Rejected":"Pending Admin Approval";
+  return '<article class="registration-entry-card">'+(photo?'<img class="entry-photo" src="'+esc(photo)+'" alt="Player photo">':'<div class="entry-photo"></div>')+'<div class="entry-body"><h3>'+esc(t.name||"Tournament")+'</h3><p>'+esc(t.season||"")+' · '+esc(t.type||"")+'</p><p>Player: '+esc(r.player_name||currentProfile?.display_name||"Player")+'</p><p>eFootball ID: '+esc(r.efootball_id||"—")+'</p><p>Status: <b>'+label+'</b></p><div class="entry-actions"><button class="btn green" onclick="downloadTournamentRegistrationCard(&quot;'+r.id+'&quot;)">Download Card</button></div></div></article>';
+ }).join("")||'<div class="empty">এখনো কোনো Tournament Registration করেননি।</div>';
+}
+document.addEventListener("change",e=>{
+ if(e.target?.id!=="trPhoto")return;
+ const box=$("trPhotoPreview"),file=e.target.files?.[0];if(!box)return;
+ if(!file){box.innerHTML="<span>Player Photo Preview</span>";return;}
+ if(!file.type.startsWith("image/")||file.size>8*1024*1024){e.target.value="";box.innerHTML="<span>Valid image দিন (সর্বোচ্চ 8MB)</span>";return;}
+ const url=URL.createObjectURL(file);box.innerHTML='<img src="'+url+'" alt="Selected player photo">';
+});
+async function submitTournamentRegistration(){
+ if(!me){openAuth();return;}
+ const tournamentId=$("trTournament")?.value,name=$("trName")?.value.trim(),eid=$("trEid")?.value.trim(),device=$("trDevice")?.value.trim(),club=$("trClub")?.value.trim(),file=$("trPhoto")?.files?.[0];
+ if(!tournamentId)return msg("চলমান Tournament নির্বাচন করুন।","error");
+ if(!name||!eid||!device)return msg("Player Name, eFootball ID ও Device পূরণ করুন।","error");
+ if(!file)return msg("Player Photo Upload করুন।","error");
+ if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>8*1024*1024)return msg("JPG, PNG বা WEBP ছবি দিন (সর্বোচ্চ 8MB)।","error");
+ const tournament=tournaments.find(t=>String(t.id)===String(tournamentId));
+ if(!tournament||!["registration open","live"].includes(String(tournament.status||"").trim().toLowerCase()))return msg("এই Tournament-এ এখন Registration নেওয়া হচ্ছে না।","error");
+ const auction=String(tournament.type||"").trim().toLowerCase()==="auction",status=auction?"pending":"approved";
+ const btn=$("trSubmitBtn");btn.disabled=true;btn.textContent="Submitting...";
+ const ext=file.type==="image/png"?"png":file.type==="image/webp"?"webp":"jpg",path=me.id+"/tournament-"+tournament.id+"-"+Date.now()+"."+ext;
+ const upload=await db.storage.from("avatars").upload(path,file,{contentType:file.type,upsert:false,cacheControl:"3600"});
+ if(upload.error){btn.disabled=false;btn.textContent="Submit Tournament Registration";return msg("Photo Upload হয়নি: "+upload.error.message,"error");}
+ const payload={tournament_id:tournament.id,profile_id:me.id,team_id:null,status,player_name:name,efootball_id:eid,device,club_name:club||null,photo_path:path};
+ const {data:old,error:oldError}=await db.from("tournament_participants").select("id,status,photo_path").eq("tournament_id",tournament.id).eq("profile_id",me.id).maybeSingle();
+ if(oldError){await db.storage.from("avatars").remove([path]);btn.disabled=false;btn.textContent="Submit Tournament Registration";return msg(oldError.message,"error");}
+ let save;
+ if(old&&old.status==="rejected")save=await db.from("tournament_participants").update(payload).eq("id",old.id);
+ else if(old){await db.storage.from("avatars").remove([path]);btn.disabled=false;btn.textContent="Submit Tournament Registration";return msg("এই Tournament-এ আপনার Registration আগে থেকেই আছে। Status: "+old.status,"notice");}
+ else save=await db.from("tournament_participants").insert(payload);
+ if(save.error){await db.storage.from("avatars").remove([path]);btn.disabled=false;btn.textContent="Submit Tournament Registration";return msg("Registration Submit হয়নি: "+save.error.message,"error");}
+ if(old?.photo_path)await db.storage.from("avatars").remove([old.photo_path]);
+ $("trPhoto").value="";$("trPhotoPreview").innerHTML="<span>Player Photo Preview</span>";
+ btn.disabled=false;btn.textContent="Submit Tournament Registration";
+ msg(auction?"Auction Tournament Registration Admin Approval-এর জন্য পাঠানো হয়েছে।":"Tournament Registration Confirm হয়েছে। এখন Card Download করতে পারবেন।","success");
+ await loadAll();
+}
+async function downloadTournamentRegistrationCard(id){
+ const {data:r,error}=await db.from("tournament_participants").select("*,tournament:tournaments(name,type,season)").eq("id",id).eq("profile_id",me?.id).maybeSingle();
+ if(error||!r)return msg("Registration Card পাওয়া যায়নি।","error");
+ const photoUrl=r.photo_path?db.storage.from("avatars").getPublicUrl(r.photo_path).data.publicUrl:null,logoUrl="https://bzjecjlevbcrjgwkbadi.supabase.co/storage/v1/object/public/site-assets/branding/aos-logo";
+ const loadImage=url=>new Promise((resolve,reject)=>{const im=new Image();im.crossOrigin="anonymous";im.onload=()=>resolve(im);im.onerror=()=>reject(new Error("Image load failed"));im.src=url;});
+ try{
+  const [photo,logo]=await Promise.all([loadImage(photoUrl),loadImage(logoUrl)]);
+  const canvas=document.createElement("canvas");canvas.width=1200;canvas.height=720;const c=canvas.getContext("2d");
+  c.fillStyle="#f7f8f3";c.fillRect(0,0,1200,720);c.fillStyle="#174b32";c.fillRect(0,0,1200,145);c.fillStyle="#d5a638";c.fillRect(0,140,1200,7);
+  c.drawImage(logo,42,28,88,88);c.fillStyle="#ffffff";c.font="bold 38px Arial";c.fillText("ANCESTOR OF SYLHET",155,76);c.font="22px Arial";c.fillText("PLAYER TOURNAMENT REGISTRATION",155,112);
+  c.fillStyle="#ffffff";c.fillRect(65,185,340,440);c.strokeStyle="#d5a638";c.lineWidth=6;c.strokeRect(65,185,340,440);
+  const ratio=Math.max(340/photo.width,440/photo.height),sw=340/ratio,sh=440/ratio,sx=(photo.width-sw)/2,sy=(photo.height-sh)/2;c.drawImage(photo,sx,sy,sw,sh,65,185,340,440);
+  c.fillStyle="#30251d";c.font="bold 34px Arial";c.fillText(String(r.player_name||"AOS Player").slice(0,28),455,245);c.font="bold 22px Arial";c.fillStyle="#795238";c.fillText("TOURNAMENT",455,310);
+  c.fillStyle="#30251d";c.font="bold 30px Arial";c.fillText(String(r.tournament?.name||"Tournament").slice(0,34),455,355);c.font="22px Arial";c.fillStyle="#5f6257";
+  c.fillText("Season: "+String(r.tournament?.season||"—"),455,405);c.fillText("eFootball ID: "+String(r.efootball_id||"—").slice(0,28),455,455);c.fillText("Device: "+String(r.device||"—").slice(0,28),455,505);c.fillText("Club: "+String(r.club_name||"—").slice(0,28),455,555);
+  c.fillStyle="#174b32";c.fillRect(455,585,340,54);c.fillStyle="#ffffff";c.font="bold 22px Arial";c.fillText(String(r.status||"pending").toUpperCase(),475,620);c.fillStyle="#795238";c.font="bold 20px Arial";c.fillText("PLAY TOGETHER. GROW TOGETHER.",455,680);
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));if(!blob)throw new Error("Card image export failed");
+  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="AOS-"+String(r.tournament?.season||"Tournament").replace(/[^a-z0-9-]/gi,"-")+"-Registration-Card.png";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+ }catch(e){msg("Card তৈরি হয়নি। ছবি ও Logo লোড হচ্ছে কি না পরীক্ষা করুন।","error");}
+}
+async function renderTournamentRegistrationApprovals(){
+ const box=$("tournamentRegistrationApprovalList");if(!box)return;
+ const {data,error}=await db.from("tournament_participants").select("id,tournament_id,profile_id,status,created_at,player_name,efootball_id,device,club_name,photo_path,tournament:tournaments(name,type,season),profile:profiles(display_name)").eq("status","pending").order("created_at",{ascending:true});
+ if(error){box.innerHTML='<div class="notice error">'+esc(error.message)+'</div>';return;}
+ box.innerHTML=(data||[]).map(r=>{
+  const photo=r.photo_path?db.storage.from("avatars").getPublicUrl(r.photo_path).data.publicUrl:"";
+  return '<article class="item">'+(photo?'<img src="'+esc(photo)+'" alt="Player" style="width:72px;height:72px;object-fit:cover;border-radius:12px">':'')+'<div class="grow"><b>'+esc(r.player_name||r.profile?.display_name||"Player")+'</b><small>'+esc(r.tournament?.name||"Tournament")+' · '+esc(r.tournament?.season||"")+' · '+esc(r.tournament?.type||"")+'</small><small>eFootball ID: '+esc(r.efootball_id||"—")+' · Device: '+esc(r.device||"—")+' · Club: '+esc(r.club_name||"—")+'</small><small>Submitted: '+new Date(r.created_at).toLocaleString()+'</small></div><button class="btn green" onclick="approveTournamentRegistration(&quot;'+r.id+'&quot;)">Approve</button><button class="btn danger" onclick="rejectTournamentRegistration(&quot;'+r.id+'&quot;)">Reject</button></article>';
+ }).join("")||'<div class="empty">কোনো Pending Tournament Registration নেই।</div>';
+}
+async function approveTournamentRegistration(id){
+ if(!requireAdmin())return;
+ const {data:r,error}=await db.from("tournament_participants").select("*,tournament:tournaments(name,type)").eq("id",id).eq("status","pending").maybeSingle();
+ if(error||!r)return msg(error?.message||"Pending Registration পাওয়া যায়নি।","error");
+ const upd=await db.from("tournament_participants").update({status:"approved"}).eq("id",id).eq("status","pending");
+ if(upd.error)return msg("Approval হয়নি: "+upd.error.message,"error");
+ if(String(r.tournament?.type||"").trim().toLowerCase()==="auction"){
+  const exists=await db.from("auction_players").select("id").eq("profile_id",r.profile_id).eq("tournament_id",r.tournament_id).maybeSingle();
+  if(exists.error)return msg("Registration Approved, কিন্তু Auction Pool check হয়নি: "+exists.error.message,"error");
+  if(!exists.data){
+   const add=await db.from("auction_players").insert({profile_id:r.profile_id,tournament_id:r.tournament_id,base_price:0,status:"available",registration_source:"player_registration"});
+   if(add.error){await db.from("tournament_participants").update({status:"pending"}).eq("id",id);return msg("Auction Pool-এ যোগ হয়নি; Approval Pending-এ ফেরত নেওয়া হয়েছে: "+add.error.message,"error");}
+  }
+ }
+ msg("Registration Approved হয়েছে।"+(String(r.tournament?.type||"").toLowerCase()==="auction"?" Player Auction Pool-এ যুক্ত হয়েছে।":""),"success");
+ await loadAll();await renderTournamentRegistrationApprovals();
+}
+async function rejectTournamentRegistration(id){
+ if(!requireAdmin())return;
+ const {error}=await db.from("tournament_participants").update({status:"rejected"}).eq("id",id).eq("status","pending");
+ if(error)return msg("Reject হয়নি: "+error.message,"error");
+ msg("Tournament Registration Reject করা হয়েছে। Player আবার আবেদন করতে পারবে।","success");
+ await loadAll();await renderTournamentRegistrationApprovals();
 }
 
 async function createTournament(){if(!requireAdmin())return;let x={name:$("tName").value.trim(),type:$("tType").value,season:$("tSeason").value,entry_fee:Number($("tFee").value||0),max_participants:Number($("tMax").value||16),status:$("tStatus").value,created_by:me.id};if(!x.name)return msg("Tournament name দিন।","error");let r=await db.from("tournaments").insert(x);if(r.error)return msg(r.error.message,"error");msg("Tournament তৈরি হয়েছে।","success");await loadAll()}
@@ -2734,7 +2845,7 @@ async function loadMyProfileRequests(){
 function ensurePlayerApprovalPanel(){
  if(!["admin","sub_admin"].includes(String(role).toLowerCase()))return;
  const area=$("adminProfileApprovalMount");if(!area)return;
- if(!$("playerApprovalPanel"))area.insertAdjacentHTML("beforeend",'<div class="card" id="playerApprovalPanel" style="margin-bottom:15px"><div class="head"><h3>Player Registration & Profile Approval</h3><span class="pill gold">Admin & Sub Admin</span></div><p class="muted">Player-এর Profile Edit Request অনুমোদন বা বাতিল করুন। প্রয়োজন হলে Player-কে Remove করুন।</p><div id="profileEditRequestList" class="list"></div><div class="head"><h3>Gmail Recovery Requests</h3><span class="pill">Admin Only</span></div><div id="adminAccountRecoveryRequests" class="list"></div><div class="head"><h3>All Player Information</h3><span class="pill">Admin Only</span></div><p class="muted">সব Registered Player-এর নাম, ছবি, Gmail, eFootball ID, Device, Club, Role ও Account Status এখানে দেখা যাবে।</p><input id="adminPlayerSearch" oninput="renderAdminPlayerDirectory()" placeholder="নাম, Gmail, eFootball ID, Device বা Club দিয়ে খুঁজুন"><div id="adminRegisteredPlayers" class="list"></div></div>');
+ if(!$("playerApprovalPanel"))area.insertAdjacentHTML("beforeend",'<div class="card" id="playerApprovalPanel" style="margin-bottom:15px"><div class="head"><h3>Player Registration & Profile Approval</h3><span class="pill gold">Admin & Sub Admin</span></div><div class="head"><h3>Tournament Registration Approvals</h3><span class="pill gold">Auction Applications</span></div><div id="tournamentRegistrationApprovalList" class="list"></div><p class="muted">Player-এর Profile Edit Request অনুমোদন বা বাতিল করুন। প্রয়োজন হলে Player-কে Remove করুন।</p><div id="profileEditRequestList" class="list"></div><div class="head"><h3>Gmail Recovery Requests</h3><span class="pill">Admin Only</span></div><div id="adminAccountRecoveryRequests" class="list"></div><div class="head"><h3>All Player Information</h3><span class="pill">Admin Only</span></div><p class="muted">সব Registered Player-এর নাম, ছবি, Gmail, eFootball ID, Device, Club, Role ও Account Status এখানে দেখা যাবে।</p><input id="adminPlayerSearch" oninput="renderAdminPlayerDirectory()" placeholder="নাম, Gmail, eFootball ID, Device বা Club দিয়ে খুঁজুন"><div id="adminRegisteredPlayers" class="list"></div></div>');
  loadProfileApprovalPanel();
 }
 
@@ -2744,6 +2855,7 @@ async function loadProfileApprovalPanel(){
  const {data:requests,error}=await db.from("profile_edit_requests").select("*").eq("status","pending").order("created_at",{ascending:true});
  if(error)reqBox.innerHTML='<div class="notice error">'+esc(error.message)+'</div>';
  else reqBox.innerHTML=(requests||[]).map(r=>{const p=players.find(x=>String(x.id)===String(r.player_id))||{},d=r.requested_data||{};return '<div class="item"><div class="grow"><b>'+esc(p.display_name||d.display_name||"Player")+'</b><small>Name: '+esc(d.display_name||"—")+' · Device: '+esc(d.device||"—")+' · User ID: '+esc(d.efootball_id||"—")+' · Club: '+esc(d.club_name||"—")+'</small></div><button class="btn green" onclick="reviewProfileRequest(&quot;'+r.id+'&quot;,true)">Approve</button><button class="btn light" onclick="reviewProfileRequest(&quot;'+r.id+'&quot;,false)">Reject</button></div>';}).join("")||'<div class="empty">কোনো Pending Profile Request নেই।</div>';
+ await renderTournamentRegistrationApprovals();
  const {data:directory,error:directoryError}=await db.rpc("aos_admin_player_directory");
  if(directoryError){playerBox.innerHTML='<div class="notice error">Player directory load হয়নি: '+esc(directoryError.message)+'</div>';return;}
  adminPlayerDirectory=directory||[];renderAdminPlayerDirectory();await renderAccountRecoveryRequests();
@@ -2808,6 +2920,7 @@ function render() {
   renderAOSMemories();
   loadCommunityFeed();
   renderAOSTournamentHub();
+  renderPlayerTournamentRegistration();
   renderMatchPosterCenter();
   renderPublicPlayers();
   renderTeamDirectory();
