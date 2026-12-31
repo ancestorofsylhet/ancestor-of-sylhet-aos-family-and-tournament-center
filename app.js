@@ -2598,55 +2598,57 @@ async function saveMyProfile(){
 }
 
 function previewSelectedProfilePhoto(){
- const file=$("profilePhotoFile")?.files?.[0],box=$("profilePhotoPreview");
- if(!box)return;
- if(!file){box.innerHTML="";return;}
- if(!file.type.startsWith("image/")){box.innerHTML="";return msg("শুধু Image File নির্বাচন করুন।","error");}
- if(file.size>5*1024*1024){box.innerHTML="";return msg("Photo সর্বোচ্চ 5 MB হতে পারবে।","error");}
- const reader=new FileReader();
- reader.onload=()=>{box.innerHTML='<img src="'+String(reader.result)+'" alt="Selected profile photo preview" style="width:116px;height:116px;object-fit:cover;border-radius:16px;border:2px solid #b7d93a"><div id="profilePhotoStatus" class="muted" style="margin-top:6px">ছবি প্রস্তুত হচ্ছে...</div>';};
- reader.onerror=()=>{box.innerHTML="";msg("Photo Preview করা যায়নি।","error");};
- reader.readAsDataURL(file);
+ const input=$("profilePhotoFile"),file=input?.files?.[0],box=$("profilePhotoPreview");
+ if(!box)return false;
+ if(!file){box.innerHTML="";return false;}
+ if(!/^image\/(jpeg|png|webp|gif)$/i.test(file.type)){box.innerHTML="";msg("শুধু JPG, PNG, WEBP বা GIF Image নির্বাচন করুন।","error");return false;}
+ if(file.size>5*1024*1024){box.innerHTML="";msg("Photo সর্বোচ্চ 5 MB হতে পারবে।","error");return false;}
+ if(input.dataset.previewUrl){try{URL.revokeObjectURL(input.dataset.previewUrl)}catch(_){}}
+ const previewUrl=URL.createObjectURL(file);
+ input.dataset.previewUrl=previewUrl;
+ box.innerHTML='<img src="'+previewUrl+'" alt="Selected profile photo preview" style="width:116px;height:116px;object-fit:cover;border-radius:16px;border:2px solid #b7d93a"><div id="profilePhotoStatus" class="muted" style="margin-top:6px">Photo Upload হচ্ছে...</div>';
+ return true;
 }
 async function uploadProfilePhoto(){
- const input=$("profilePhotoFile"),file=input?.files?.[0],box=$("profilePhotoPreview");
+ const input=$("profilePhotoFile"),file=input?.files?.[0];
  if(!me)return openAuth();
  if(!file)return msg("আগে Photo নির্বাচন করুন।","error");
- if(!file.type.startsWith("image/"))return msg("শুধু Image File Upload করা যাবে।","error");
+ if(!/^image\/(jpeg|png|webp|gif)$/i.test(file.type))return msg("শুধু JPG, PNG, WEBP বা GIF Image Upload করা যাবে।","error");
  if(file.size>5*1024*1024)return msg("Photo সর্বোচ্চ 5 MB হতে পারবে।","error");
  if(input.dataset.uploading==="yes")return;
  input.dataset.uploading="yes";
  const status=()=>$("profilePhotoStatus");
  try{
   if(status())status().textContent="Photo Upload হচ্ছে... অপেক্ষা করুন।";
-  const extension=(file.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg";
-  const filePath=me.id+"/profile-"+Date.now()+"."+extension;
-  const {error:uploadError}=await db.storage.from("avatars").upload(filePath,file,{cacheControl:"3600",upsert:false,contentType:file.type});
+  const extension=({"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif"})[file.type]||"jpg";
+  const filePath=me.id+"/profile-"+Date.now()+"-"+Math.random().toString(36).slice(2,8)+"."+extension;
+  const {data:uploaded,error:uploadError}=await db.storage.from("avatars").upload(filePath,file,{cacheControl:"3600",upsert:false,contentType:file.type});
   if(uploadError)throw uploadError;
-  const avatarUrl=db.storage.from("avatars").getPublicUrl(filePath).data?.publicUrl;
+  if(!uploaded?.path)throw new Error("Storage upload path পাওয়া যায়নি।");
+  const avatarUrl=db.storage.from("avatars").getPublicUrl(uploaded.path).data?.publicUrl;
   if(!avatarUrl)throw new Error("Photo URL তৈরি হয়নি।");
   const p=players.find(x=>String(x.id)===String(me.id))||currentProfile||{};
   const {data:updatedProfile,error:profileError}=await db.rpc("aos_save_my_profile",{p_display_name:p.display_name||null,p_efootball_id:p.efootball_id||null,p_device:p.device||null,p_club_name:p.club_name||"Ancestor of Sylhet",p_avatar_url:avatarUrl});
   if(profileError)throw profileError;
-  currentProfile=updatedProfile||{...p,avatar_url:avatarUrl};
+  currentProfile={...p,...(Array.isArray(updatedProfile)?updatedProfile[0]:updatedProfile||{}),id:me.id,avatar_url:avatarUrl};
   const playerIndex=players.findIndex(x=>String(x.id)===String(me.id));
   if(playerIndex>=0)players[playerIndex]={...players[playerIndex],avatar_url:avatarUrl};
+  else players.push(currentProfile);
+  renderHeaderAccount();
+  renderPlayerDashboard();
   if(status())status().textContent="✓ Photo সফলভাবে Upload হয়েছে!";
   msg("Profile Photo সফলভাবে Upload হয়েছে।","success");
-  renderHeaderAccount();
-  await loadAll();
+  loadAll().catch(error=>console.warn("Dashboard refresh after avatar upload:",error));
  }catch(error){
   console.error("Profile photo upload failed:",error);
   if(status())status().textContent="Upload হয়নি: "+(error?.message||String(error));
   msg("Photo Upload হয়নি: "+(error?.message||String(error)),"error");
- }finally{
-  if(input)delete input.dataset.uploading;
- }
+ }finally{if(input)delete input.dataset.uploading;}
 }
 async function handleProfilePhotoSelection(){
- previewSelectedProfilePhoto();
- const file=$("profilePhotoFile")?.files?.[0];
+ const input=$("profilePhotoFile"),file=input?.files?.[0];
  if(!file)return;
+ if(!previewSelectedProfilePhoto())return;
  await uploadProfilePhoto();
 }
 
