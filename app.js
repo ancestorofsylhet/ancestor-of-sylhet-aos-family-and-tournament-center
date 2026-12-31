@@ -419,7 +419,14 @@ async function registerTournamentCard(){
   if(!old){const ins=await db.from("profiles").insert(profileData);if(ins.error)throw ins.error;}
   else{
    const changed=["display_name","efootball_id","device","club_name","avatar_url"].some(k=>String(profileData[k]||"")!==String(old[k]||""));
-   if(changed){await submitProfileEditRequest(profileData);msg("তোমার দেওয়া তথ্য বর্তমান Profile থেকে আলাদা। Main Admin অনুমোদন করলে Profile Update হবে। অনুমোদনের পর আবার Tournament Registration করবে।","notice");await loadAll();return;}
+   if(changed){
+    // Build the preview immediately; profile changes still require Main Admin approval.
+    currentTournamentCard={tournament,display_name:name,device,efootball_id:eid,club_name:club,avatar_url:photoUrl};
+    await showTournamentCard(currentTournamentCard);
+    await submitProfileEditRequest(profileData);
+    msg("তোমার Player Card তৈরি হয়েছে—এখন Download বা Share করতে পারবে। তবে Profile-এর নতুন তথ্য Main Admin অনুমোদনের অপেক্ষায় আছে; অনুমোদনের আগে Tournament Registration সম্পন্ন হয়েছে বলে গণ্য হবে না।","notice");
+    return;
+   }
   }
   const chk=await db.from("tournament_participants").select("id").eq("tournament_id",tournamentId).eq("profile_id",me.id).maybeSingle();if(chk.error)throw chk.error;
   if(!chk.data){const ins=await db.from("tournament_participants").insert({tournament_id:tournamentId,profile_id:me.id,status:"pending"});if(ins.error)throw ins.error;}
