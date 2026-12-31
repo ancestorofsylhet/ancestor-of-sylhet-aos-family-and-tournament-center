@@ -1969,6 +1969,7 @@ async function loadExistingTeamsForTournament() {
 // ===============================
 
 let managedTeamId = "";
+let managedTeamTournamentId = "";
 
 function ensureTeamManagementUI(){
   const area=$("adminArea");
@@ -1980,6 +1981,10 @@ function ensureTeamManagementUI(){
       <p class="muted">Team Logo, Description এবং Captain Update করুন।</p>
 
       <div class="form">
+        <div class="field full">
+          <label>Auction Tournament</label>
+          <select id="manageTeamTournament"><option value="">Select Auction Tournament</option></select>
+        </div>
         <div class="field full">
           <label>Select Team</label>
           <select id="manageTeamSelect">
@@ -2022,33 +2027,58 @@ function setupTeamManagement(){
   ensureTeamManagementUI();
 
   const teamSelect=$("manageTeamSelect");
-  if(!teamSelect) return;
+  const tournamentSelect=$("manageTeamTournament");
+  if(!teamSelect||!tournamentSelect) return;
 
-  fillSelect(
-    "manageTeamSelect",
-    teams,
-    "Select Team",
-    t=>t.id,
-    t=>t.name
-  );
-
-  if(managedTeamId && teams.some(t=>String(t.id)===String(managedTeamId))){
-    teamSelect.value=managedTeamId;
+  const auctionTournaments=tournaments.filter(t=>String(t.type||"").toLowerCase().includes("auction"));
+  fillSelect("manageTeamTournament",auctionTournaments,"Select Auction Tournament",t=>t.id,t=>t.name+" · "+(t.season||""));
+  if(auctionTournaments.some(t=>String(t.id)===String(managedTeamTournamentId))){
+    tournamentSelect.value=managedTeamTournamentId;
+  }else if(auctionTournaments.some(t=>String(t.id)===String(auctionTournamentId))){
+    managedTeamTournamentId=auctionTournamentId;
+    tournamentSelect.value=managedTeamTournamentId;
+  }else{
+    managedTeamTournamentId="";
+    tournamentSelect.value="";
   }
 
-  fillSelect(
-    "manageTeamCaptain",
-    players.filter(p=>p.id && p.display_name),
-    "No Captain",
-    p=>p.id,
-    p=>p.display_name
-  );
-
+  fillSelect("manageTeamCaptain",players.filter(p=>p.id&&p.display_name),"No Captain",p=>p.id,p=>p.display_name);
+  tournamentSelect.onchange=async function(){
+    managedTeamTournamentId=this.value;
+    managedTeamId="";
+    await loadManagedAuctionTeams();
+  };
   teamSelect.onchange=function(){
     managedTeamId=this.value;
     showManagedTeamDetails();
   };
+  loadManagedAuctionTeams();
+}
 
+async function loadManagedAuctionTeams(){
+  const teamSelect=$("manageTeamSelect");
+  if(!teamSelect)return;
+  if(!managedTeamTournamentId){
+    fillSelect("manageTeamSelect",[],"আগে Auction Tournament নির্বাচন করুন",t=>t.id,t=>t.name);
+    managedTeamId="";
+    showManagedTeamDetails();
+    return;
+  }
+  const {data,error}=await db.from("tournament_teams")
+    .select("team:teams(id,name,captain_id,description,logo_url)")
+    .eq("tournament_id",managedTeamTournamentId);
+  if(error){
+    fillSelect("manageTeamSelect",[],"Team Load হয়নি",t=>t.id,t=>t.name);
+    return msg("Auction Team Load Error: "+error.message,"error");
+  }
+  const auctionOnlyTeams=(data||[]).map(row=>row.team).filter(team=>team&&team.id);
+  fillSelect("manageTeamSelect",auctionOnlyTeams,auctionOnlyTeams.length?"Select Auction Team":"এই Auction Tournament-এ Team যোগ করা হয়নি",t=>t.id,t=>t.name);
+  if(auctionOnlyTeams.some(t=>String(t.id)===String(managedTeamId))){
+    teamSelect.value=managedTeamId;
+  }else{
+    managedTeamId=auctionOnlyTeams[0]?.id||"";
+    teamSelect.value=managedTeamId;
+  }
   showManagedTeamDetails();
 }
 
