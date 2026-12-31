@@ -643,15 +643,6 @@ async function configureAuctionTeam(teamId) {
   msg("Team Budget ও Captain/Manager Access Save হয়েছে।","success");
 }
 
-async function syncAuctionRegistration() {
-  if (!requireMainAdmin()) return;
-  if (!auctionTournamentId) return;
-  const {data,error}=await db.rpc("aos_sync_auction_players",{p_tournament_id:auctionTournamentId});
-  if(error)return msg("Player Sync হয়নি: "+error.message,"error");
-  await loadAll();
-  msg(Number(data||0)+" জন Registered Player Auction Pool-এ যুক্ত হয়েছে।","success");
-}
-
 async function startAuctionLot() {
   if (!requireAdmin()) return;
   const playerId=$("auctionLotSelect")?.value;
@@ -939,7 +930,6 @@ function renderAuctionControlPanel(){
  $("auctionChatPanel").classList.toggle("hidden",auctionArenaTab!=="control");
  registrationPanel.classList.toggle("hidden",auctionArenaTab!=="registration");
  liveDashboard.classList.toggle("hidden",auctionArenaTab!=="live");
- renderAuctionRegistrationPanel();
  renderAuctionMatchCenter();renderAuctionChat();startAuctionCallTicker();
 }
 
