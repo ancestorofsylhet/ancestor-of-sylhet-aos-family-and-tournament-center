@@ -447,10 +447,10 @@ async function submitTournamentRegistration(){
  const guestId=(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2));
  const path=me?me.id+"/tournament-"+tournament.id+"-"+Date.now()+"."+ext:"guest-registrations/"+guestId+"."+ext;
  try{
-  const oldResult=await db.from("tournament_participants").select("id,status").eq("tournament_id",tournament.id).ilike("efootball_id",eid).limit(1).maybeSingle();
+  const oldResult=await db.from("tournament_participants").select("id,status").eq("tournament_id",tournament.id).eq("status","approved").ilike("efootball_id",eid).limit(1).maybeSingle();
   if(oldResult.error)throw oldResult.error;
   const old=oldResult.data;
-  if(old)throw new Error(old.status==="rejected"?"আপনার আগের Registration Reject হয়েছে। তথ্য পরিবর্তন বা পুনরায় আবেদন করতে Admin-এর সঙ্গে যোগাযোগ করুন।":"এই eFootball ID দিয়ে এই Tournament-এ Registration আগে থেকেই আছে।");
+  if(old)throw new Error("এই eFootball ID-এর Registration ইতোমধ্যে Approved Player List-এ আছে। একই Tournament-এ আবার Registration করা যাবে না।");
   const upload=await uploadStorageWithRetry("avatars",path,file,{contentType:file.type,upsert:false,cacheControl:"3600"});
   if(upload.error)throw new Error("Photo Upload হয়নি: "+upload.error.message);
   const payload={tournament_id:tournament.id,profile_id:me?me.id:null,team_id:null,status,player_name:name,efootball_id:eid,device,club_name:club||null,photo_path:path};
@@ -1266,11 +1266,11 @@ async function removeApprovedTournamentPlayer(id){
  if(!requireAuctionAdmin())return;
  const p=auctionApprovedRegistrations.find(x=>String(x.id)===String(id));
  if(!p)return msg("Player Registration পাওয়া যায়নি।","error");
- if(!confirm((p.player_name||"এই Player")+"-এর Registration Approved List থেকে Remove করবেন? এই eFootball ID একই Tournament-এ পুনরায় Registration করতে পারবে না।"))return;
- const {error}=await db.from("tournament_participants").update({status:"deleted",photo_path:null}).eq("id",id).eq("status","approved");
+ if(!confirm((p.player_name||"এই Player")+"-এর Registration Cancel করবেন? Cancel হলে Approved Player List থেকে চলে যাবে এবং একই eFootball ID দিয়ে আবার Registration করা যাবে।"))return;
+ const {error}=await db.from("tournament_participants").update({status:"cancelled",photo_path:null}).eq("id",id).eq("status","approved");
  if(error)return msg("Registration Remove হয়নি: "+error.message,"error");
  if(p.photo_path){const removed=await db.storage.from("avatars").remove([p.photo_path]);if(removed.error)console.warn("Registration photo cleanup failed:",removed.error.message);}
- msg("Player Registration Approved List থেকে Remove হয়েছে। একই eFootball ID দিয়ে এই Tournament-এ আর Registration করা যাবে না।","success");
+ msg("Registration Cancel হয়েছে। Player Approved List থেকে সরানো হয়েছে; এখন একই eFootball ID দিয়ে আবার Registration করা যাবে।","success");
  await loadAuctionApprovedPlayers(auctionTournamentId);
  await loadAll();
 }
