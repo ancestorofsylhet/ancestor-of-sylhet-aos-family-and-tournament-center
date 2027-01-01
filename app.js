@@ -1208,6 +1208,7 @@ async function loadAuctionApprovedPlayers(tournamentId){
   }
   auctionApprovedRegistrations=rows.map(p=>({...p,profile:p.profile_id?profileMap[String(p.profile_id)]||null:null}));
   renderAuctionApprovedPlayers();
+  renderManualAuctionSheet();
  }catch(error){
   console.error("Approved Players Load Error:",error);
   box.innerHTML='<div class="notice error">Approved Player List লোড হয়নি: '+esc(error.message||String(error))+' <button class="btn light" onclick="loadAuctionApprovedPlayers(auctionTournamentId)">আবার চেষ্টা করুন</button></div>';
@@ -1323,15 +1324,15 @@ async function loadManualAuctionAllocations(tournamentId){
 }
 async function addManualAuctionAllocation(){
  if(!requireAuctionAdmin())return;
- const teamId=$("manualAuctionTeam")?.value,playerName=$("manualAuctionPlayerName")?.value?.trim(),price=Number($("manualAuctionSoldPrice")?.value);
- if(!teamId||!playerName||!Number.isFinite(price)||price<0)return msg("Player Name, Team এবং সঠিক Sold Price দিন।","error");
+ const teamId=$("manualAuctionTeam")?.value,participantId=$("manualAuctionParticipant")?.value,price=Number($("manualAuctionSoldPrice")?.value);
+ if(!teamId||!participantId||!Number.isFinite(price)||price<0)return msg("Approved Player, Team এবং সঠিক Sold Price নির্বাচন করুন।","error");
  const button=$("manualAuctionAddBtn");if(button){button.disabled=true;button.textContent="Saving...";}
- const {error}=await db.rpc("aos_add_manual_auction_allocation",{p_tournament_id:auctionTournamentId,p_team_id:teamId,p_player_name:playerName,p_sold_price:price});
+ const {error}=await db.rpc("aos_add_manual_auction_registration_allocation",{p_tournament_id:auctionTournamentId,p_team_id:teamId,p_participant_id:participantId,p_sold_price:price});
  if(button){button.disabled=false;button.textContent="Add Player to Team";}
  if(error)return msg("Player যোগ হয়নি: "+error.message,"error");
- $("manualAuctionPlayerName").value="";$("manualAuctionSoldPrice").value="";
+ $("manualAuctionParticipant").value="";$("manualAuctionSoldPrice").value="";
  await Promise.all([loadManualAuctionAllocations(auctionTournamentId),loadAuctionArenaData(auctionTournamentId)]);
- msg("Player Team-এ যোগ হয়েছে এবং Budget হিসাব আপডেট হয়েছে।","success");
+ msg("নির্বাচিত Approved Player Team-এ যোগ হয়েছে এবং Budget হিসাব আপডেট হয়েছে।","success");
 }
 async function removeManualAuctionAllocation(id){
  if(!requireAuctionAdmin())return;
@@ -1345,7 +1346,10 @@ function renderManualAuctionSheet(){
  const box=$("auctionManualSheetPanel");if(!box)return;
  const admin=["admin","sub_admin"].includes(String(role).toLowerCase());
  const rowsByTeam=auctionTeams.map(team=>{const cfg=auctionTeamSettings.find(x=>String(x.team_id)===String(team.id))||{};const rows=auctionManualAllocations.filter(x=>String(x.team_id)===String(team.id));const total=rows.reduce((sum,x)=>sum+Number(x.sold_price||0),0);const remaining=Number(cfg.budget_remaining??0);return {team,rows,total,remaining,initial:Number(cfg.budget_total??(remaining+total))};});
- const form=admin?'<div class="card" style="background:#f5f8ef;margin-bottom:14px"><h3>Custom Nilam Entry</h3><div class="form"><div class="field"><label>Player Name</label><input id="manualAuctionPlayerName" placeholder="Player-এর নাম লিখুন"></div><div class="field"><label>Sold Price</label><input id="manualAuctionSoldPrice" type="number" min="0" step="1" placeholder="যে দামে নিয়েছেন"></div><div class="field"><label>Team</label><select id="manualAuctionTeam"><option value="">Team নির্বাচন করুন</option>'+auctionTeams.map(t=>'<option value="'+t.id+'">'+esc(t.name)+'</option>').join("")+'</select></div><div class="field"><button id="manualAuctionAddBtn" class="btn green" onclick="addManualAuctionAllocation()">Add Player to Team</button></div></div><small class="muted">Player-এর নাম ও দাম লিখে Team নির্বাচন করুন। Budget স্বয়ংক্রিয়ভাবে কমবে।</small></div>':'';
+ const assignedIds=new Set(auctionManualAllocations.map(x=>String(x.participant_id||"")).filter(Boolean));
+ const eligible=auctionApprovedRegistrations.filter(p=>String(p.tournament_id)===String(auctionTournamentId)&&!assignedIds.has(String(p.id)));
+ const playerOptions=eligible.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.player_name||p.profile?.display_name||p.efootball_id||"AOS Player")+' · '+esc(p.efootball_id||"No eFootball ID")+'</option>').join("");
+ const form=admin?'<div class="card" style="background:#f5f8ef;margin-bottom:14px"><h3>Custom Nilam Entry</h3><div class="form"><div class="field"><label>Approved Registered Player</label><select id="manualAuctionParticipant"><option value="">Player নির্বাচন করুন</option>'+playerOptions+'</select></div><div class="field"><label>Sold Price</label><input id="manualAuctionSoldPrice" type="number" min="0" step="1" placeholder="যে দামে নিয়েছেন"></div><div class="field"><label>Team</label><select id="manualAuctionTeam"><option value="">Team নির্বাচন করুন</option>'+auctionTeams.map(t=>'<option value="'+t.id+'">'+esc(t.name)+'</option>').join("")+'</select></div><div class="field"><button id="manualAuctionAddBtn" class="btn green" onclick="addManualAuctionAllocation()" '+(!eligible.length?'disabled':'')+'>Add Player to Team</button></div></div><small class="muted">'+(eligible.length?'শুধু এই Tournament-এর Approved Registration থেকে Player নির্বাচন করুন।':'এই Tournament-এ এখনো কোনো Unassigned Approved Player নেই।')+' Budget স্বয়ংক্রিয়ভাবে হিসাব হবে।</small></div>':'';
  const cards=rowsByTeam.map(x=>'<section class="card" style="margin:10px 0;break-inside:avoid"><div class="head"><h3>'+esc(x.team.name)+'</h3><span class="pill gold">'+x.rows.length+' Players</span></div><div class="item"><span class="grow">Initial Budget</span><b>'+x.initial.toLocaleString()+'</b></div><div class="item"><span class="grow">Total Spent</span><b>'+x.total.toLocaleString()+'</b></div><div class="item"><span class="grow">Remaining Budget</span><b style="color:'+(x.remaining<0?'#b91c1c':'#167044')+'">'+x.remaining.toLocaleString()+'</b></div>'+(x.rows.length?x.rows.map((p,i)=>'<div class="item"><b>#'+(i+1)+'</b><span class="grow">'+esc(p.player_name)+'</span><b>'+Number(p.sold_price).toLocaleString()+'</b>'+(admin?'<button class="btn light" onclick="removeManualAuctionAllocation(\''+p.id+'\')">Remove</button>':'')+'</div>').join(""):'<p class="muted">এখনো Player যোগ করা হয়নি।</p>')+'</section>').join("");
  box.innerHTML='<div class="head"><div><h2>🧾 Custom Auction Sheet</h2><p class="muted">WhatsApp বা যেকোনো জায়গায় হওয়া Nilam-এর Official Team & Budget Record</p></div><button class="btn green" onclick="downloadManualAuctionSheet()">⬇ Download One Page</button></div>'+form+'<div id="manualAuctionPrintArea"><div style="text-align:center"><h2>ANCESTOR OF SYLHET</h2><h3>CUSTOM AUCTION • TEAM & BUDGET SHEET</h3><p>'+esc(tournaments.find(t=>String(t.id)===String(auctionTournamentId))?.name||"Auction Tournament")+'</p></div>'+(cards||'<div class="empty">এই Tournament-এ Team যোগ করা হয়নি।</div>')+'</div>';
 }
