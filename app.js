@@ -1238,9 +1238,9 @@ async function editGuestTournamentParticipant(id){
  const club=prompt("Club Name",p.club_name||"");if(club===null)return;
  if(!name.trim()||!eid.trim()||!device.trim())return msg("Name, eFootball ID ও Device আবশ্যক।","error");
  const {error}=await db.from("tournament_participants").update({player_name:name.trim(),efootball_id:eid.trim(),device:device.trim(),club_name:club.trim()||null}).eq("id",id).eq("status","approved");
- if(error)return msg("Guest তথ্য Update হয়নি: "+error.message,"error");
+ if(error)return msg("Player তথ্য Update হয়নি: "+error.message,"error");
  await loadAuctionApprovedPlayers(auctionTournamentId);
- msg("Guest Player-এর তথ্য Update হয়েছে।","success");
+ msg("Player-এর তথ্য Update হয়েছে।","success");
 }
 async function changeGuestTournamentPhoto(id){
  if(!requireAuctionAdmin())return;
@@ -1255,9 +1255,9 @@ async function changeGuestTournamentPhoto(id){
   const upload=await uploadStorageWithRetry("avatars",path,file,{contentType:file.type,upsert:false,cacheControl:"3600"});
   if(upload.error)return msg("Photo Upload হয়নি: "+upload.error.message,"error");
   const {error}=await db.from("tournament_participants").update({photo_path:path}).eq("id",id).eq("status","approved");
-  if(error)return msg("Photo Update হয়নি: "+error.message,"error");
+  if(error)return msg("Player-এর Photo Update হয়নি: "+error.message,"error");
   await loadAuctionApprovedPlayers(auctionTournamentId);
-  msg("Guest Player-এর Photo Update হয়েছে।","success");
+  msg("Player-এর Photo Update হয়েছে।","success");
  };
  input.click();
 }
