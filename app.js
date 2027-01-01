@@ -1359,8 +1359,8 @@ async function addManualAuctionAllocation(){
  if(button){button.disabled=false;button.textContent="Add Player to Team";}
  if(error)return msg("Player যোগ হয়নি: "+error.message,"error");
  $("manualAuctionParticipant").value="";$("manualAuctionSoldPrice").value="";
- await Promise.all([loadManualAuctionAllocations(auctionTournamentId),loadAuctionArenaData(auctionTournamentId)]);
- msg("নির্বাচিত Approved Player Team-এ যোগ হয়েছে এবং Budget হিসাব আপডেট হয়েছে।","success");
+ await Promise.all([loadManualAuctionAllocations(auctionTournamentId),loadAuctionArenaData(auctionTournamentId),loadAll()]);
+ msg("নির্বাচিত Approved Player Team-এ যোগ হয়েছে এবং Budget ও Squad আপডেট হয়েছে।","success");
 }
 async function saveManualAuctionAllocation(id){
  if(!requireAuctionAdmin())return;
@@ -1377,8 +1377,8 @@ async function removeManualAuctionAllocation(id){
  if(!confirm("এই Player-কে Sheet থেকে বাদ দিয়ে Team Budget ফেরত দেবেন?"))return;
  const {error}=await db.rpc("aos_remove_manual_auction_allocation",{p_allocation_id:id});
  if(error)return msg("Player বাদ দেওয়া যায়নি: "+error.message,"error");
- await Promise.all([loadManualAuctionAllocations(auctionTournamentId),loadAuctionArenaData(auctionTournamentId)]);
- msg("Player বাদ হয়েছে এবং Budget ফেরত দেওয়া হয়েছে।","success");
+ await Promise.all([loadManualAuctionAllocations(auctionTournamentId),loadAuctionArenaData(auctionTournamentId),loadAll()]);
+ msg("Player বাদ হয়েছে, Budget ফেরত দেওয়া হয়েছে এবং Squad আপডেট হয়েছে।","success");
 }
 function renderManualAuctionSheet(){
  const box=$("auctionManualSheetPanel");if(!box)return;
