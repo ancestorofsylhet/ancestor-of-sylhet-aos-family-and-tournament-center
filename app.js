@@ -433,7 +433,7 @@ async function submitTournamentRegistration(){
  const guestId=(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2));
  const path=me?me.id+"/tournament-"+tournament.id+"-"+Date.now()+"."+ext:"guest-registrations/"+guestId+"."+ext;
  try{
-  const oldResult=me?await db.from("tournament_participants").select("id,status,photo_path").eq("tournament_id",tournament.id).eq("profile_id",me.id).maybeSingle():await db.from("tournament_participants").select("id,status,photo_path").eq("tournament_id",tournament.id).ilike("efootball_id",eid).maybeSingle();
+  const oldResult=await db.from("tournament_participants").select("id,status").eq("tournament_id",tournament.id).ilike("efootball_id",eid).limit(1).maybeSingle();
   if(oldResult.error)throw oldResult.error;
   const old=oldResult.data;
   if(old)throw new Error(old.status==="rejected"?"আপনার আগের Registration Reject হয়েছে। তথ্য পরিবর্তন বা পুনরায় আবেদন করতে Admin-এর সঙ্গে যোগাযোগ করুন।":"এই eFootball ID দিয়ে এই Tournament-এ Registration আগে থেকেই আছে।");
@@ -447,7 +447,7 @@ async function submitTournamentRegistration(){
   msg(auction?"Auction Tournament Registration Admin Approval-এর জন্য পাঠানো হয়েছে।":"Tournament Registration Confirm হয়েছে।","success");
   if(!me&&registrationId)await downloadTournamentRegistrationCard(registrationId);
   await loadAll();
- }catch(error){console.error("Tournament registration failed:",error);msg("Registration Submit হয়নি: "+(error?.message||String(error)),"error");}
+ }catch(error){console.error("Tournament registration failed:",error);const duplicate=error?.code==="23505"||/duplicate key|unique constraint/i.test(String(error?.message||""));msg(duplicate?"এই eFootball ID দিয়ে এই Tournament-এ আগেই Registration Submit করা হয়েছে। দ্বিতীয়বার Registration করা যাবে না।":"Registration Submit হয়নি: "+(error?.message||String(error)),"error");}
  finally{btn.disabled=false;btn.textContent="Submit Tournament Registration";}
 }
 async function downloadTournamentRegistrationCard(id){
@@ -1247,6 +1247,19 @@ async function changeGuestTournamentPhoto(id){
  };
  input.click();
 }
+
+async function removeApprovedTournamentPlayer(id){
+ if(!requireAuctionAdmin())return;
+ const p=auctionApprovedRegistrations.find(x=>String(x.id)===String(id));
+ if(!p)return msg("Player Registration পাওয়া যায়নি।","error");
+ if(!confirm((p.player_name||"এই Player")+"-এর Registration Approved List থেকে Remove করবেন? এই eFootball ID একই Tournament-এ পুনরায় Registration করতে পারবে না।"))return;
+ const {error}=await db.from("tournament_participants").update({status:"deleted",photo_path:null}).eq("id",id).eq("status","approved");
+ if(error)return msg("Registration Remove হয়নি: "+error.message,"error");
+ if(p.photo_path){const removed=await db.storage.from("avatars").remove([p.photo_path]);if(removed.error)console.warn("Registration photo cleanup failed:",removed.error.message);}
+ msg("Player Registration Approved List থেকে Remove হয়েছে। একই eFootball ID দিয়ে এই Tournament-এ আর Registration করা যাবে না।","success");
+ await loadAuctionApprovedPlayers(auctionTournamentId);
+ await loadAll();
+}
 function renderAuctionApprovedPlayers(){
  const box=$("auctionApprovedPlayersPanel");if(!box)return;
  const selected=tournaments.find(t=>String(t.id)===String(auctionTournamentId));
@@ -1254,8 +1267,9 @@ function renderAuctionApprovedPlayers(){
  const rows=auctionApprovedRegistrations.map((p,i)=>{
   const photo=p.photo_path?db.storage.from("avatars").getPublicUrl(p.photo_path).data?.publicUrl:(p.profile?.avatar_url||"");
   const detail=(label,value)=>'<small>'+label+': '+esc(value||"—")+'</small>';
-  const edit=p.profile_id||!canEdit?"":'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn light" onclick="editGuestTournamentParticipant(\''+p.id+'\')">✏️ Edit Information</button><button class="btn light" onclick="changeGuestTournamentPhoto(\''+p.id+'\')">📷 Change Photo</button></div>';
-  return '<article class="item" style="padding:14px;align-items:center;gap:14px"><span class="pill gold">#'+(i+1)+'</span>'+(photo?'<img src="'+esc(photo)+'" alt="'+esc(p.player_name||p.profile?.display_name||"Player")+'" loading="lazy" style="width:92px;height:92px;flex:0 0 92px;object-fit:cover;border-radius:14px;border:2px solid #c9a44c;background:#fff">':'<div class="avatar" style="width:92px;height:92px;flex:0 0 92px;border-radius:14px;display:grid;place-items:center">👤</div>')+'<div class="grow"><b>'+esc(p.player_name||p.profile?.display_name||"AOS Player")+'</b>'+detail("eFootball ID",p.efootball_id||p.profile?.efootball_id)+detail("Device",p.device||p.profile?.device)+detail("Club",p.club_name||p.profile?.club_name)+detail("Registration Date",p.created_at?new Date(p.created_at).toLocaleDateString():"—")+edit+'</div><span class="pill" style="color:#176b3a">APPROVED</span></article>';
+  const edit=p.profile_id||!canEdit?"":'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn light" onclick="editGuestTournamentParticipant(&quot;'+p.id+'&quot;)">✏️ Edit Information</button><button class="btn light" onclick="changeGuestTournamentPhoto(&quot;'+p.id+'&quot;)">📷 Change Photo</button></div>';
+  const remove=canEdit?'<button class="btn danger" style="margin-top:10px" onclick="removeApprovedTournamentPlayer(&quot;'+p.id+'&quot;)">🗑 Remove Registration</button>':"";
+  return '<article class="item" style="padding:14px;align-items:center;gap:14px"><span class="pill gold">#'+(i+1)+'</span>'+(photo?'<img src="'+esc(photo)+'" alt="'+esc(p.player_name||p.profile?.display_name||"Player")+'" loading="lazy" style="width:92px;height:92px;flex:0 0 92px;object-fit:cover;border-radius:14px;border:2px solid #c9a44c;background:#fff">':'<div class="avatar" style="width:92px;height:92px;flex:0 0 92px;border-radius:14px;display:grid;place-items:center">👤</div>')+'<div class="grow"><b>'+esc(p.player_name||p.profile?.display_name||"AOS Player")+'</b>'+detail("eFootball ID",p.efootball_id||p.profile?.efootball_id)+detail("Device",p.device||p.profile?.device)+detail("Club",p.club_name||p.profile?.club_name)+detail("Registration Date",p.created_at?new Date(p.created_at).toLocaleDateString():"—")+edit+remove+'</div><span class="pill" style="color:#176b3a">APPROVED</span></article>';
  }).join("");
  box.innerHTML='<div class="head" style="margin:0 0 12px"><div><h3>✅ Approved Tournament Players</h3><p class="muted">'+esc(selected?.name||"Auction Tournament")+'</p></div><div><span class="pill gold">'+auctionApprovedRegistrations.length+' Players</span> <button class="btn light" onclick="loadAuctionApprovedPlayers(auctionTournamentId)">↻ Refresh</button></div></div><p class="muted">এই Tournament-এ Admin Approved হওয়া সব খেলোয়াড়ের Photo, Name, eFootball ID, Device ও Club Name এখানে সবার জন্য দেখা যাবে। Guest ও Account—দুই ধরনের Registration-ই থাকবে।</p><div class="list">'+(rows||'<div class="empty">এখনো কোনো Player Approved হয়নি। Player Registration থেকে আবেদন জমা দিয়ে Admin Approval নিন।</div>')+'</div>';
 }function renderAuctionControlPanel(){
