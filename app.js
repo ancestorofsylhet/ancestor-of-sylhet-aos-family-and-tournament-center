@@ -1317,7 +1317,7 @@ function renderAuctionApprovedPlayers(){
 
 async function loadManualAuctionAllocations(tournamentId){
  auctionManualAllocations=[];if(!tournamentId)return;
- const {data,error}=await db.from("aos_manual_auction_allocations").select("id,tournament_id,team_id,player_name,sold_price,created_at").eq("tournament_id",tournamentId).order("created_at",{ascending:true});
+ const {data,error}=await db.from("aos_manual_auction_allocations").select("id,tournament_id,team_id,player_name,sold_price,participant_id,created_at").eq("tournament_id",tournamentId).order("created_at",{ascending:true});
  if(error){console.warn("Manual auction sheet load:",error.message);msg("Custom Auction Sheet লোড হয়নি: "+error.message,"error");return;}
  auctionManualAllocations=data||[];renderManualAuctionSheet();
 }
