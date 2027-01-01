@@ -1231,13 +1231,13 @@ async function loadAuctionApprovedPlayers(tournamentId){
 async function editGuestTournamentParticipant(id){
  if(!requireAuctionAdmin())return;
  const p=auctionApprovedRegistrations.find(x=>String(x.id)===String(id));
- if(!p||p.profile_id)return msg("শুধু Guest Registration এখানে Edit করা যাবে।","error");
+ if(!p)return msg("Player Registration পাওয়া যায়নি।","error");
  const name=prompt("Player Name",p.player_name||"");if(name===null)return;
  const eid=prompt("eFootball ID",p.efootball_id||"");if(eid===null)return;
  const device=prompt("Device",p.device||"");if(device===null)return;
  const club=prompt("Club Name",p.club_name||"");if(club===null)return;
  if(!name.trim()||!eid.trim()||!device.trim())return msg("Name, eFootball ID ও Device আবশ্যক।","error");
- const {error}=await db.from("tournament_participants").update({player_name:name.trim(),efootball_id:eid.trim(),device:device.trim(),club_name:club.trim()||null}).eq("id",id).is("profile_id",null);
+ const {error}=await db.from("tournament_participants").update({player_name:name.trim(),efootball_id:eid.trim(),device:device.trim(),club_name:club.trim()||null}).eq("id",id).eq("status","approved");
  if(error)return msg("Guest তথ্য Update হয়নি: "+error.message,"error");
  await loadAuctionApprovedPlayers(auctionTournamentId);
  msg("Guest Player-এর তথ্য Update হয়েছে।","success");
@@ -1245,7 +1245,7 @@ async function editGuestTournamentParticipant(id){
 async function changeGuestTournamentPhoto(id){
  if(!requireAuctionAdmin())return;
  const p=auctionApprovedRegistrations.find(x=>String(x.id)===String(id));
- if(!p||p.profile_id)return msg("শুধু Guest Registration-এর Photo পরিবর্তন করা যাবে।","error");
+ if(!p)return msg("Player Registration পাওয়া যায়নি।","error");
  const input=document.createElement("input");input.type="file";input.accept="image/jpeg,image/png,image/webp";
  input.onchange=async()=>{
   const file=input.files?.[0];if(!file)return;
@@ -1254,7 +1254,7 @@ async function changeGuestTournamentPhoto(id){
   const path=me.id+"/guest-registration-edit-"+id+"-"+Date.now()+"."+ext;
   const upload=await uploadStorageWithRetry("avatars",path,file,{contentType:file.type,upsert:false,cacheControl:"3600"});
   if(upload.error)return msg("Photo Upload হয়নি: "+upload.error.message,"error");
-  const {error}=await db.from("tournament_participants").update({photo_path:path}).eq("id",id).is("profile_id",null);
+  const {error}=await db.from("tournament_participants").update({photo_path:path}).eq("id",id).eq("status","approved");
   if(error)return msg("Photo Update হয়নি: "+error.message,"error");
   await loadAuctionApprovedPlayers(auctionTournamentId);
   msg("Guest Player-এর Photo Update হয়েছে।","success");
@@ -1286,7 +1286,7 @@ function renderAuctionApprovedPlayers(){
  const rows=sortedPlayers.map((p,i)=>{
   const photo=p.photo_path?db.storage.from("avatars").getPublicUrl(p.photo_path).data?.publicUrl:(p.profile?.avatar_url||"");
   const detail=(label,value)=>'<div class="approved-player-detail"><span>'+label+'</span><b>'+esc(value||"—")+'</b></div>';
-  const edit=p.profile_id||!canEdit?"":'<div class="approved-player-actions"><button class="btn light" onclick="editGuestTournamentParticipant(&quot;'+p.id+'&quot;)">✏️ Edit Information</button><button class="btn light" onclick="changeGuestTournamentPhoto(&quot;'+p.id+'&quot;)">📷 Change Photo</button></div>';
+  const edit=!canEdit?"":'<div class="approved-player-actions"><button class="btn light" onclick="editGuestTournamentParticipant(&quot;'+p.id+'&quot;)">✏️ Edit Information</button><button class="btn light" onclick="changeGuestTournamentPhoto(&quot;'+p.id+'&quot;)">📷 Change Photo</button></div>';
   const remove=canEdit?'<button class="btn danger" style="margin-top:8px;width:100%" onclick="removeApprovedTournamentPlayer(&quot;'+p.id+'&quot;)">🗑 Remove Registration</button>':"";
   return '<article class="approved-player-card"><div class="approved-player-serial">#'+(i+1)+'</div>'+(photo?'<img class="approved-player-photo" src="'+esc(photo)+'" alt="'+esc(p.player_name||p.profile?.display_name||"Player")+'" loading="lazy">':'<div class="approved-player-photo approved-player-no-photo">👤</div>')+'<div class="approved-player-info"><h4>'+esc(p.player_name||p.profile?.display_name||"AOS Player")+'</h4>'+detail("eFootball ID",p.efootball_id||p.profile?.efootball_id)+detail("Device",p.device||p.profile?.device)+detail("Club",p.club_name||p.profile?.club_name)+detail("Registration Date",p.created_at?new Date(p.created_at).toLocaleDateString():"—")+'<span class="pill" style="color:#176b3a;margin-top:8px;display:inline-flex">APPROVED</span>'+edit+remove+'</div></article>';
  }).join("");
