@@ -1197,7 +1197,7 @@ footer{color:#849477}
 <div id="authViewForgotPassword" class="hidden"><p class="muted">Registration Gmail-এ Password Reset Link পাঠানো হবে।</p><div class="field"><label>Registration Gmail</label><input id="forgotPasswordEmail" type="email" placeholder="your@email.com" oninput="$('authEmail').value=this.value"></div><div class="row" style="margin-top:14px"><button class="btn" onclick="requestPasswordReset()">Send Reset Link</button><button class="btn light" onclick="showAuthView('login')">Back to Login</button></div></div>
 <div id="authViewForgotGmail" class="hidden"><p class="muted">তোমার পরিচয় যাচাইয়ের জন্য তথ্য দাও। Admin যাচাই করে যোগাযোগ করবেন।</p><div class="field"><label>Player Name *</label><input id="recoveryPlayerName" placeholder="Registered player name"></div><div class="field"><label>eFootball User ID *</label><input id="recoveryEfootballId" placeholder="Registered eFootball ID"></div><div class="field"><label>Device</label><input id="recoveryDevice" placeholder="Registered device"></div><div class="field"><label>Club Name</label><input id="recoveryClub" placeholder="Registered club"></div><div class="field"><label>Contact Email (optional)</label><input id="recoveryContact" type="email" placeholder="যে Email-এ যোগাযোগ করা যাবে"></div><div class="field"><label>Extra details (optional)</label><textarea id="recoveryDetails" rows="2" placeholder="পরিচয় যাচাইয়ে সহায়ক তথ্য"></textarea></div><div class="row" style="margin-top:14px"><button class="btn" onclick="submitGmailRecovery()">Submit Request</button><button class="btn light" onclick="showAuthView('login')">Back to Login</button></div></div>
 <div id="authViewResetPassword" class="hidden"><p class="muted">Email-এর নিরাপদ Reset Link দিয়ে এখানে এসেছ। নতুন Password সেট করো।</p><div class="field"><label>New Password</label><input id="newAuthPassword" type="password" autocomplete="new-password"></div><div class="field" style="margin-top:10px"><label>Confirm New Password</label><input id="confirmAuthPassword" type="password" autocomplete="new-password"></div><button class="btn" style="margin-top:14px" onclick="saveNewPassword()">Save New Password</button></div></div></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="config.js"></script><script src="app.js?v=20270101-06"></script><script src="./pwa.js?v=4"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="config.js"></script><script src="app.js?v=20270101-07"></script><script src="./pwa.js?v=4"></script>
 <style>
 .aos-bid-reactions{margin:12px 0 4px;padding:10px 12px;border:1px solid rgba(201,155,53,.35);border-radius:13px;background:rgba(17,55,38,.055)}
 .aos-bid-reactions>b{display:block;font-size:13px;margin-bottom:8px;color:#24543a}
@@ -1207,4 +1207,38 @@ footer{color:#849477}
 .aos-bid-reaction:hover{transform:translateY(-1px);border-color:#c99b35}
 .aos-bid-reaction.selected{background:#fff4d4;border-color:#c99b35;box-shadow:0 0 0 1px #c99b35 inset}
 @media(max-width:520px){.aos-bid-reaction{padding:7px 10px}}
-</style></body></html>
+</style><style>
+
+/* AOS readability + balanced premium surfaces */
+:root{--ink:#29251f;--muted:#665f54;--line:#ded8c9;--paper:#fffdf8;--bg:#f0f2e9}
+body{background:linear-gradient(135deg,#edf2e8 0%,#f3eee2 48%,#e8eee5 100%);color:#29251f}
+body:before{opacity:.045}
+.wrap{position:relative}
+.card,.home-panel,.home-stat,.item,.tablewrap,.registration-entry-card{background:#fffdf8;color:#29251f;border-color:#ded8c9}
+.card h1,.card h2,.card h3,.home-panel h2,.home-panel h3,.home-stat b,.item b,.registration-entry-card h3{color:#29251f}
+.muted,.item small,.home-panel-head small,.home-stat small{color:#665f54}
+.field label{color:#40372c}
+.field input,.field select,.field textarea{background:#fff;color:#29251f;border-color:#d5cbbb}
+.field input::placeholder,.field textarea::placeholder{color:#82796c;opacity:1}
+.field input:focus,.field select:focus,.field textarea:focus{background:#fff;border-color:#28734a;box-shadow:0 0 0 3px #28734a20}
+.tablewrap{background:#fffdf8}
+th{background:#e9efe5;color:#3f5944}
+td{color:#30291f}
+.match{background:#f1f4eb;color:#30291f;border-color:#dce3d5}
+.empty{background:#f8f8f1;color:#5f594e;border-color:#c9d2c1}
+.notice{color:#624b18}
+.notice.success{color:#155b34}
+.notice.error{color:#8b302a}
+.home-shortcuts button{background:#fffdf8;color:#29251f;border-color:#ded8c9}
+.home-shortcuts button b{color:#29251f}
+.registration-photo-preview{background:#f5f6ef;color:#5f6658}
+.registration-entry-card .entry-body p{color:#62594e}
+.admin-tab-nav .admin-tab-btn{color:#3f4b3e}
+.admin-tab-nav .admin-tab-btn.active{color:#fff}
+.dashboard-profile{color:#fff}
+.dashboard-profile h1,.dashboard-profile h2,.dashboard-profile h3,.dashboard-profile p,.dashboard-profile .muted{color:#fff}
+#managementAdminPanel>.card{background:#f5f7ef!important;color:#29251f}
+@media(max-width:600px){.card,.home-panel{background:#fffdf8}}
+
+</style>
+</body></html>
