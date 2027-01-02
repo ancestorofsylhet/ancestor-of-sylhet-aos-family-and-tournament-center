@@ -2375,7 +2375,6 @@ function setupTeamManagement(){
     tournamentSelect.value="";
   }
 
-  fillSelect("manageTeamCaptain",players.filter(p=>p.id&&p.display_name),"No Captain",p=>p.id,p=>p.display_name);
   tournamentSelect.onchange=async function(){
     managedTeamTournamentId=this.value;
     managedTeamId="";
@@ -2405,6 +2404,30 @@ async function loadManagedAuctionTeams(){
     return msg("Auction Team Load Error: "+error.message,"error");
   }
   const auctionOnlyTeams=(data||[]).map(row=>row.team).filter(team=>team&&team.id);
+  // Captain options are limited to approved account registrations in this Auction Tournament.
+  const {data:approvedRows,error:approvedError}=await db.from("tournament_participants")
+    .select("profile_id,player_name")
+    .eq("tournament_id",managedTeamTournamentId).eq("status","approved").not("profile_id","is",null);
+  let captainCandidates=[];
+  if(approvedError){
+    console.warn("Approved team captain list:",approvedError.message);
+    captainCandidates=players.filter(p=>p.id&&p.display_name);
+  }else{
+    const ids=[...new Set((approvedRows||[]).map(r=>r.profile_id).filter(Boolean))];
+    const profileMap=new Map();
+    if(ids.length){
+      const {data:approvedProfiles,error:profilesError}=await db.from("profiles")
+        .select("id,display_name").in("id",ids);
+      if(profilesError)console.warn("Approved captain profile names:",profilesError.message);
+      else (approvedProfiles||[]).forEach(p=>profileMap.set(String(p.id),p));
+    }
+    captainCandidates=ids.map(id=>{
+      const p=profileMap.get(String(id));
+      const registration=(approvedRows||[]).find(r=>String(r.profile_id)===String(id));
+      return {id,name:p?.display_name||registration?.player_name||"Player"};
+    }).sort((a,b)=>String(a.name).localeCompare(String(b.name),"en",{sensitivity:"base"}));
+  }
+  fillSelect("manageTeamCaptain",captainCandidates,"No Captain",p=>p.id,p=>p.name);
   fillSelect("manageTeamSelect",auctionOnlyTeams,auctionOnlyTeams.length?"Select Auction Team":"এই Auction Tournament-এ Team যোগ করা হয়নি",t=>t.id,t=>t.name);
   if(auctionOnlyTeams.some(t=>String(t.id)===String(managedTeamId))){
     teamSelect.value=managedTeamId;
