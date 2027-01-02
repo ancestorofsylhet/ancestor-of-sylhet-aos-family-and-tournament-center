@@ -924,8 +924,8 @@ async function configureAuctionTeam(teamId) {
   const budget=Number($("auctionBudget-"+teamId)?.value||0);
   const captainId=$("auctionCaptain-"+teamId)?.value||null;
   const managerId=$("auctionManager-"+teamId)?.value||null;
-  const {error}=await db.rpc("aos_configure_auction_team",{
-    p_tournament_id:auctionTournamentId,p_team_id:teamId,p_budget:budget,p_captain_id:captainId,p_manager_id:managerId
+  const {error}=await db.rpc("aos_configure_auction_team_names",{
+    p_tournament_id:auctionTournamentId,p_team_id:teamId,p_budget:budget,p_captain_name:captainId,p_manager_name:managerId
   });
   if(error)return msg("Team Auction Access Save হয়নি: "+error.message,"error");
   await loadAuctionTeams(auctionTournamentId);
@@ -1333,13 +1333,14 @@ function renderAuctionControlPanel(){
  const isAuctionAdmin=["admin","sub_admin"].includes(String(role).toLowerCase());
  const settings=auctionTournamentSettings||{base_price:100,initial_budget:10000,min_increment:100,max_squad_size:10};
  const playerOptions=auctionEligiblePlayers(auctionTournamentId).filter(p=>["available","unsold"].includes(String(p.status||"").toLowerCase())).sort((a,b)=>(a.serial_no||0)-(b.serial_no||0)).map(p=>'<option value="'+p.id+'">'+(p.serial_no?("#"+p.serial_no+" · "):"")+(p.status==="unsold"?"[UNSOLD] · ":"")+esc(auctionPlayerName(p))+'</option>').join("");
- // Only approved account registrations in the selected Auction Tournament can be assigned as Captain or Manager.
+ // Display-only names from all approved registrations, including guest registrations.
  const captainManagerCandidates=[...new Map(
   (auctionApprovedRegistrations||[])
-   .filter(r=>String(r.tournament_id)===String(auctionTournamentId)&&r.status==="approved"&&r.profile_id)
-   .map(r=>[String(r.profile_id),{id:r.profile_id,name:r.profile?.display_name||r.player_name||"Player"}])
+   .filter(r=>String(r.tournament_id)===String(auctionTournamentId)&&r.status==="approved")
+   .map(r=>{const name=String(r.profile?.display_name||r.player_name||"").trim();return [name.toLocaleLowerCase(),{name}];})
+   .filter(([key,p])=>key&&p.name)
  ).values()].sort((a,b)=>String(a.name).localeCompare(String(b.name),"en",{sensitivity:"base"}));
- const profileOptions='<option value="">Not Assigned</option>'+captainManagerCandidates.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join("");
+ const profileOptions='<option value="">Not Assigned</option>'+captainManagerCandidates.map(p=>'<option value="'+esc(p.name)+'">'+esc(p.name)+'</option>').join("");
  const teamConfig=auctionTeams.map(t=>{
   const cfg=auctionTeamSettings.find(x=>String(x.team_id)===String(t.id))||{};
   return '<div class="item" style="display:block"><div style="display:flex;align-items:center;gap:10px">'+(t.logo_url?'<img src="'+esc(t.logo_url)+'" style="width:42px;height:42px;object-fit:contain;border-radius:10px">':'<div class="avatar">🏆</div>')+'<div class="grow"><b>'+esc(t.name)+'</b><small>Remaining Budget: '+Number(cfg.budget_remaining??t.budget??0).toLocaleString()+' pts</small></div></div>'+(isAuctionAdmin?'<div class="form" style="margin-top:12px"><div class="field"><label>Team Budget (Virtual Points)</label><input id="auctionBudget-'+t.id+'" type="number" min="0" value="'+Number(cfg.budget_total??settings.initial_budget)+'"></div><div class="field"><label>Captain</label><select id="auctionCaptain-'+t.id+'">'+profileOptions+'</select></div><div class="field"><label>Manager</label><select id="auctionManager-'+t.id+'">'+profileOptions+'</select></div><div class="field"><button class="btn green" onclick="configureAuctionTeam(\''+t.id+'\')">Save Team Access</button></div></div>':'')+'</div>';
