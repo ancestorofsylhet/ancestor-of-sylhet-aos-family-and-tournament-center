@@ -1333,10 +1333,12 @@ function renderAuctionControlPanel(){
  const isAuctionAdmin=["admin","sub_admin"].includes(String(role).toLowerCase());
  const settings=auctionTournamentSettings||{base_price:100,initial_budget:10000,min_increment:100,max_squad_size:10};
  const playerOptions=auctionEligiblePlayers(auctionTournamentId).filter(p=>["available","unsold"].includes(String(p.status||"").toLowerCase())).sort((a,b)=>(a.serial_no||0)-(b.serial_no||0)).map(p=>'<option value="'+p.id+'">'+(p.serial_no?("#"+p.serial_no+" · "):"")+(p.status==="unsold"?"[UNSOLD] · ":"")+esc(auctionPlayerName(p))+'</option>').join("");
- const captainManagerCandidates=[...new Map([
-  ...players.filter(p=>p.id&&p.display_name).map(p=>[String(p.id),{id:p.id,name:p.display_name}]),
-  ...(auctionApprovedRegistrations||[]).filter(r=>r.profile_id).map(r=>[String(r.profile_id),{id:r.profile_id,name:r.profile?.display_name||r.player_name||"Player"}])
-]).values()].sort((a,b)=>String(a.name).localeCompare(String(b.name),"en",{sensitivity:"base"}));
+ // Only approved account registrations in the selected Auction Tournament can be assigned as Captain or Manager.
+ const captainManagerCandidates=[...new Map(
+  (auctionApprovedRegistrations||[])
+   .filter(r=>String(r.tournament_id)===String(auctionTournamentId)&&r.status==="approved"&&r.profile_id)
+   .map(r=>[String(r.profile_id),{id:r.profile_id,name:r.profile?.display_name||r.player_name||"Player"}])
+ ).values()].sort((a,b)=>String(a.name).localeCompare(String(b.name),"en",{sensitivity:"base"}));
  const profileOptions='<option value="">Not Assigned</option>'+captainManagerCandidates.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join("");
  const teamConfig=auctionTeams.map(t=>{
   const cfg=auctionTeamSettings.find(x=>String(x.team_id)===String(t.id))||{};
